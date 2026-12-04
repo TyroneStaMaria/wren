@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { GlobalWorkerOptions } from "pdfjs-dist";
+import { GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
+import { ArrowLeft, X } from "lucide-react";
 
 import "pdfjs-dist/web/pdf_viewer.css";
 import "@/components/pdf/pdfjs/style/style.css";
@@ -21,10 +22,14 @@ import {
   type PdfPassageActionPayload,
 } from "./SelectionActionPill";
 import { useUIStore } from "@/stores/uiStore";
+import { useTabStore } from "@/stores/tabStore";
+import { useLibraryStore } from "@/stores/libraryStore";
 import { toast } from "@/stores/toastStore";
 import { usePDFAnnotations, type ToolMode } from "./usePDFAnnotations";
 import { usePDFNavigation } from "./usePDFNavigation";
 import { usePDFTextSelection } from "./usePDFTextSelection";
+import { usePDFCitations } from "./usePDFCitations";
+import { CitationPopover } from "./CitationPopover";
 
 GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/build/pdf.worker.min.mjs",
@@ -40,6 +45,8 @@ export interface PdfAnchorRequest {
 interface PDFViewerProps {
   filePath: string;
   attachmentId: string;
+  entryId?: number;
+  activeCollectionId?: number | null;
   entryKey?: string;
   attachmentKey?: string;
   infoPaneOpen?: boolean;
@@ -56,6 +63,8 @@ interface PDFViewerProps {
 export function PDFViewer({
   filePath,
   attachmentId,
+  entryId,
+  activeCollectionId,
   entryKey,
   attachmentKey,
   infoPaneOpen: infoPaneOpenProp,
@@ -69,6 +78,8 @@ export function PDFViewer({
   onAskCompanion,
 }: PDFViewerProps) {
   const [pdfUrl, setPdfUrl] = useState<string>("");
+  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
+  const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   const [toolMode, setToolMode] = useState<ToolMode>(null);
   const [markupOpen, setMarkupOpen] = useState(false);
   const [leftPanelTab, setLeftPanelTab] = useState<"thumbnails" | "outline" | "annotations">("thumbnails");
@@ -121,6 +132,51 @@ export function PDFViewer({
     isTextSelectionMode,
     highlights: annotations.highlights,
   });
+
+  const citations = usePDFCitations({
+    entryId,
+    pdfDocument: pdfDoc,
+    containerRef,
+    currentPage: navigation.currentPage,
+    scale: navigation.scale,
+    toolMode,
+    isSelecting,
+    goToPage: navigation.goToPage,
+  });
+
+  const handleOpenCitationInWren = useCallback(
+    (matchedEntryId: number, title: string, openInSplit?: boolean) => {
+      const tabStore = useTabStore.getState();
+      if (openInSplit && !tabStore.splitEnabled) {
+        tabStore.enableSplit();
+      }
+      tabStore.openTab({
+        type: "entry",
+        entryId: String(matchedEntryId),
+        title,
+        pane: openInSplit ? "right" : undefined,
+      });
+      citations.closePopover();
+    },
+    [citations],
+  );
+
+  const handleImportCitationReference = useCallback(
+    async (referenceId: number, collectionId?: number | null) => {
+      const result = await citations.handleImportReference(referenceId, collectionId);
+      const lib = useLibraryStore.getState();
+      lib.invalidateEntry();
+      void lib.refreshLibrary();
+      return result;
+    },
+    [citations],
+  );
+
+  const handleJumpToReferences = useCallback(() => {
+    if (citations.referencesStartPage) {
+      citations.jumpToReferencePage(citations.referencesStartPage, navigation.currentPage);
+    }
+  }, [citations, navigation.currentPage]);
 
   const viewStateCallbackRef = useRef(onViewStateChange);
   viewStateCallbackRef.current = onViewStateChange;
@@ -272,6 +328,8 @@ export function PDFViewer({
         onShapeColorChange={annotations.setShapeColor}
         annotationCount={annotations.highlights.length}
         onOpenAnnotationsPanel={handleOpenAnnotationsPanel}
+        referenceCount={citations.references.length}
+        onJumpToReferences={citations.referencesStartPage ? handleJumpToReferences : undefined}
         leftPanelOpen={pdfLeftPanelOpen}
         onToggleLeftPanel={togglePdfLeftPanel}
         infoPaneOpen={infoPaneOpen}
@@ -293,6 +351,10 @@ export function PDFViewer({
           {(pdfDocument) => {
             if (pdfDocument.numPages !== navigation.totalPages) {
               queueMicrotask(() => navigation.setTotalPages(pdfDocument.numPages));
+            }
+            if (pdfDocRef.current !== pdfDocument) {
+              pdfDocRef.current = pdfDocument;
+              queueMicrotask(() => setPdfDoc(pdfDocument));
             }
 
             return (
@@ -371,6 +433,46 @@ export function PDFViewer({
             );
           }}
         </PdfLoader>
+
+        {citations.activeCluster && (
+          <CitationPopover
+            cluster={citations.activeCluster}
+            enrichingIds={citations.enrichingIds}
+            referencesStartPage={citations.referencesStartPage}
+            activeCollectionId={activeCollectionId}
+            onSelectIndex={citations.setActiveClusterIndex}
+            onClose={citations.closePopover}
+            onOpenInWren={handleOpenCitationInWren}
+            onImportReference={handleImportCitationReference}
+            onSeeInReferences={citations.jumpToReferencePage}
+          />
+        )}
+
+        {citations.returnPage !== null && (
+          <div
+            role="status"
+            className="pointer-events-auto absolute bottom-4 left-1/2 z-40 -translate-x-1/2 flex items-center gap-1 rounded-full border border-border bg-popover/95 px-1.5 py-1 text-xs shadow-md backdrop-blur-sm"
+          >
+            <button
+              type="button"
+              onClick={citations.returnToReadingSpot}
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 text-primary" />
+              <span className="font-mono tabular-nums">
+                Return to p. {citations.returnPage}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={citations.dismissReturnPage}
+              aria-label="Dismiss return breadcrumb"
+              className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

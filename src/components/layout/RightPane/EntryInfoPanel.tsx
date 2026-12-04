@@ -68,6 +68,7 @@ import {
 import type { ItemTypeInfo } from "@/types/schema";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { buildEntryLink, buildPdfLink } from "@/lib/wrenLinks";
+import { EntryResearchQuestionsSection } from "@/components/projects/EntryResearchQuestionsSection";
 
 interface EntryInfoPanelProps {
   entry: EntrySummary;
@@ -783,7 +784,11 @@ export function EntryInfoPanel({ entry, children }: EntryInfoPanelProps) {
                     const { setActiveCollection } = useLibraryStore.getState();
                     setActiveCollection(collection.id);
                     const { openTab } = useTabStore.getState();
-                    openTab({ type: "library", title: collection.name });
+                    openTab({
+                      type: "collection",
+                      title: collection.name,
+                      data: { collectionId: collection.id },
+                    });
                   }}
                 >
                   <span
@@ -812,6 +817,11 @@ export function EntryInfoPanel({ entry, children }: EntryInfoPanelProps) {
           ) : (
             <p className="text-xs text-muted-foreground">Not in any project</p>
           )}
+          <EntryResearchQuestionsSection
+            entryId={entry.id}
+            collectionIds={entryCollections.map((c) => c.id)}
+            disabled={isTrashView}
+          />
         </InfoSection>
 
         {/* Tags */}

@@ -3,6 +3,7 @@ import { useTabStore, getTabsForPane, type Tab } from "@/stores/tabStore";
 import { WelcomeTab } from "./WelcomeTab";
 import { EntryTab } from "./EntryTab";
 import { LibraryTab } from "./LibraryTab";
+import { ProjectWorkspace } from "@/components/projects/ProjectWorkspace";
 
 function RenderTab({ tab, onViewStateChange }: { tab: Tab; onViewStateChange?: (state: Record<string, unknown>) => void }) {
   switch (tab.type) {
@@ -71,12 +72,17 @@ function RenderTab({ tab, onViewStateChange }: { tab: Tab; onViewStateChange?: (
         </div>
       );
 
-    case "collection":
-      return (
-        <div className="flex-1 flex items-center justify-center text-muted-foreground">
-          Collection View
-        </div>
-      );
+    case "collection": {
+      const collectionId = Number(tab.data?.collectionId);
+      if (!Number.isFinite(collectionId) || collectionId <= 0) {
+        return (
+          <div className="flex-1 flex items-center justify-center text-muted-foreground">
+            Project not found
+          </div>
+        );
+      }
+      return <ProjectWorkspace collectionId={collectionId} />;
+    }
 
     default:
       return null;

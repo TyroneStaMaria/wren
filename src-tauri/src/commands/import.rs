@@ -52,7 +52,7 @@ pub struct ImportDetailProgress {
     pub file_name: String,
     /// Current step: "extracting", "indexing"
     pub step: String,
-    /// Method being used: "pdf-extract → ollama → ocr", "direct", etc.
+    /// Extraction method used for this file.
     pub method: Option<String>,
     /// Status: "processing", "success", "skipped", "failed"
     pub status: String,

@@ -1,3 +1,4 @@
+mod companion;
 pub mod commands;
 pub mod connector;
 pub mod db;
@@ -43,6 +44,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             tracing::info!("Setting up Wren application");
+
+            app.manage(llm::sidecar::ChatGptSidecar::new(app.handle())?);
 
             // Initialize app state
             let app_state = tauri::async_runtime::block_on(async {
@@ -358,9 +361,18 @@ pub fn run() {
             commands::llm::get_entry_parsed_content,
             commands::llm::update_parsed_content,
             commands::llm::delete_parsed_content,
-            commands::llm::list_llm_models,
-            commands::llm::ask_paper_companion,
-            commands::llm::validate_llm_config,
+            commands::chatgpt::chatgpt_session,
+            commands::chatgpt::chatgpt_sign_in,
+            commands::chatgpt::chatgpt_open_browser,
+            commands::chatgpt::chatgpt_complete_callback,
+            commands::chatgpt::chatgpt_cancel_sign_in,
+            commands::chatgpt::chatgpt_disconnect,
+            commands::chatgpt::chatgpt_list_models,
+            commands::chatgpt::chatgpt_open_usage,
+            commands::companion::companion_history,
+            commands::companion::companion_context_options,
+            commands::companion::companion_send_message,
+            commands::companion::companion_resolve_action,
             // AI Metadata
             commands::metadata_ai::extract_metadata_with_ai,
             // RAG
@@ -374,6 +386,31 @@ pub fn run() {
             commands::connector::get_connector_token,
             commands::connector::start_connector_server,
             commands::connector::stop_connector_server,
+            // Inline Reference Viewer (Phase 4)
+            commands::references::get_entry_references,
+            commands::references::extract_entry_references,
+            commands::references::enrich_reference,
+            commands::references::import_reference_to_library,
+            // Research Projects (Phase 5)
+            commands::projects::get_project_workspace,
+            commands::projects::update_project_metadata,
+            commands::projects::list_project_questions,
+            commands::projects::create_project_question,
+            commands::projects::update_project_question,
+            commands::projects::delete_project_question,
+            commands::projects::link_entry_to_question,
+            commands::projects::unlink_entry_from_question,
+            commands::projects::get_entry_question_links,
+            commands::projects::list_project_artifacts,
+            commands::projects::create_project_artifact,
+            commands::projects::update_project_artifact,
+            commands::projects::delete_project_artifact,
+            commands::projects::read_linked_artifact_file,
+            commands::projects::write_linked_artifact_file,
+            commands::projects::get_or_create_project_matrix,
+            commands::projects::sync_project_matrix_papers,
+            commands::projects::export_project_bibtex,
+            commands::projects::get_project_highlights,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Tauri application: check tauri.conf.json and plugin setup")
@@ -387,6 +424,7 @@ pub fn run() {
                     }
                     // Cancel running jobs and let restartable ones be recovered on next startup
                     state.job_queue.shutdown().await;
+                    app_handle.state::<llm::sidecar::ChatGptSidecar>().stop().await;
                 });
             }
         });

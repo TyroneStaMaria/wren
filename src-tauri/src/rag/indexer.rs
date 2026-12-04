@@ -6,7 +6,7 @@ use std::path::Path;
 
 use sqlx::SqlitePool;
 
-use super::embeddings::{self, EmbeddingConfig};
+use super::{embeddings, store::VectorStore};
 
 /// Configuration for prose chunking.
 pub struct ChunkConfig {
@@ -38,9 +38,6 @@ pub struct DocumentChunk {
     pub end_offset: usize,
     pub token_estimate: i64,
 }
-use super::store::VectorStore;
-
-type ProgressCallback<'a> = Option<&'a (dyn Fn(usize, usize, &str) + Send + Sync)>;
 
 /// Index a single entry's attachments into the RAG vector store.
 ///
@@ -48,7 +45,6 @@ type ProgressCallback<'a> = Option<&'a (dyn Fn(usize, usize, &str) + Send + Sync
 pub async fn index_entry(
     db: &SqlitePool,
     store: &VectorStore,
-    embed_config: &EmbeddingConfig,
     entry_id: i64,
     library_path: &Path,
 ) -> Result<usize, String> {
@@ -80,9 +76,10 @@ pub async fn index_entry(
                 tracing::debug!("Empty text for attachment {}, skipping", attachment_id);
                 continue;
             }
-            Err(e) => {
-                tracing::warn!("Failed to read text for attachment {}: {}", attachment_id, e);
-                continue;
+            Err(error) => {
+                return Err(format!(
+                    "Could not read extracted text for attachment {attachment_id}: {error}"
+                ));
             }
         };
 
@@ -94,125 +91,25 @@ pub async fn index_entry(
 
         let document_id = format!("{}", attachment_id);
 
-        // 3. Delete old chunks for this document (re-indexing)
-        if let Err(e) = store.delete_document(&document_id).await {
-            tracing::warn!("Failed to delete old chunks for {}: {}", document_id, e);
-            // Continue — upsert will add new ones anyway
-        }
-
-        // 4. Chunk the text
         let chunks = chunk_prose_text(&text, &document_id, filename, &chunk_config);
-
-        if chunks.is_empty() {
-            tracing::debug!("No chunks produced for attachment {}", attachment_id);
-            continue;
-        }
-
-        let texts: Vec<String> = chunks.iter().map(|c| c.content.clone()).collect();
-        let chunk_count = chunks.len();
-
-        tracing::info!(
-            "Embedding {} chunks for {} (attachment {})",
-            chunk_count, filename, attachment_id
-        );
-
-        // 5. Embed chunks
-        let embed_result = match embeddings::embed_batch(embed_config, &texts).await {
-            Ok(result) => result,
-            Err(e) => {
-                tracing::warn!("Batch embedding failed for {}, trying per-chunk: {}", filename, e);
-                // Per-chunk fallback (handles bad chunks that crash batch)
-                match embed_per_chunk(embed_config, &chunks, &texts).await {
-                    Ok((good_chunks, good_embeddings)) if !good_chunks.is_empty() => {
-                        match store.upsert_chunks(&good_chunks, &good_embeddings, filename).await {
-                            Ok(count) => {
-                                total_chunks_indexed += count;
-                                tracing::info!("Per-chunk fallback indexed {} of {} chunks for {}",
-                                    count, chunk_count, filename);
-                            }
-                            Err(e) => {
-                                tracing::error!("Vector store upsert failed for {}: {}", filename, e);
-                            }
-                        }
-                        continue;
-                    }
-                    _ => {
-                        tracing::error!("All embedding attempts failed for {}", filename);
-                        continue;
-                    }
-                }
-            }
-        };
-
-        // 6. Upsert into vector store
-        match store.upsert_chunks(&chunks, &embed_result.embeddings, filename).await {
-            Ok(count) => {
-                total_chunks_indexed += count;
-                tracing::info!("Indexed {} chunks for {} into vector store", count, filename);
-            }
-            Err(e) => {
-                tracing::error!("Vector store upsert failed for {}: {}", filename, e);
-            }
-        }
+        let texts = chunks.iter().map(|chunk| chunk.content.clone()).collect();
+        let vectors = embeddings::embed_batch(texts).await?;
+        store.delete_document(&document_id).await?;
+        total_chunks_indexed += store.upsert_chunks(&chunks, &vectors, filename).await?;
     }
 
-    // 7. Mark entry as RAG-indexed
+    // Mark the entry only after its vectors have been written.
     if total_chunks_indexed > 0 {
-        let _ = sqlx::query(
+        sqlx::query(
             "UPDATE entries SET rag_indexed = 1, rag_indexed_at = datetime('now') WHERE id = ?",
         )
         .bind(entry_id)
         .execute(db)
-        .await;
+        .await
+        .map_err(|error| error.to_string())?;
     }
 
     Ok(total_chunks_indexed)
-}
-
-/// Index all unindexed entries.
-pub async fn index_all_entries(
-    db: &SqlitePool,
-    store: &VectorStore,
-    embed_config: &EmbeddingConfig,
-    library_path: &Path,
-    progress_callback: ProgressCallback<'_>,
-) -> Result<usize, String> {
-    // Find entries with extracted text but not yet RAG-indexed
-    let entry_ids: Vec<(i64, Option<String>)> = sqlx::query_as(
-        r#"SELECT DISTINCT a.entry_id, e.title
-           FROM attachments a
-           JOIN entries e ON e.id = a.entry_id
-           WHERE a.markdown_path IS NOT NULL
-             AND e.is_deleted = 0
-             AND (e.rag_indexed IS NULL OR e.rag_indexed = 0)
-           ORDER BY a.entry_id"#,
-    )
-    .fetch_all(db)
-    .await
-    .map_err(|e| format!("Failed to query unindexed entries: {}", e))?;
-
-    let total = entry_ids.len();
-    let mut total_chunks = 0usize;
-
-    for (i, (entry_id, title)) in entry_ids.iter().enumerate() {
-        let title = title.as_deref().unwrap_or("Untitled");
-
-        if let Some(cb) = progress_callback {
-            cb(i, total, &format!("Indexing: {}", title));
-        }
-
-        match index_entry(db, store, embed_config, *entry_id, library_path).await {
-            Ok(count) => {
-                total_chunks += count;
-                tracing::info!("RAG indexed entry {} ({}) — {} chunks", entry_id, title, count);
-            }
-            Err(e) => {
-                tracing::error!("Failed to RAG index entry {} ({}): {}", entry_id, title, e);
-            }
-        }
-    }
-
-    Ok(total_chunks)
 }
 
 /// Parse a `<!-- page N -->` comment, returning the page number if matched.
@@ -356,30 +253,3 @@ fn chunk_prose_text(
 
     chunks
 }
-
-/// Per-chunk embedding fallback (when batch fails, e.g. Ollama NaN issues).
-async fn embed_per_chunk(
-    config: &EmbeddingConfig,
-    chunks: &[DocumentChunk],
-    texts: &[String],
-) -> Result<(Vec<DocumentChunk>, Vec<Vec<f32>>), String> {
-    let mut good_chunks = Vec::new();
-    let mut good_embeddings = Vec::new();
-
-    for (i, chunk) in chunks.iter().enumerate() {
-        match embeddings::embed_batch(config, &[texts[i].clone()]).await {
-            Ok(result) => {
-                if let Some(emb) = result.embeddings.into_iter().next() {
-                    good_chunks.push(chunk.clone());
-                    good_embeddings.push(emb);
-                }
-            }
-            Err(e) => {
-                tracing::warn!("Skipping chunk {} (embedding failed): {}", i, e);
-            }
-        }
-    }
-
-    Ok((good_chunks, good_embeddings))
-}
-

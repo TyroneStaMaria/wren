@@ -114,7 +114,7 @@ export function HighlightPopup({
             size="icon"
             className="h-6 w-6"
             onClick={onAskCompanion}
-            title="Send passage to Companion"
+            title="Attach selection to Companion"
           >
             <MessageCircle className="h-3.5 w-3.5" />
           </Button>

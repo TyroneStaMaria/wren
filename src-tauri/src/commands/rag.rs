@@ -1,10 +1,13 @@
 //! Tauri commands for the RAG system.
 //!
-//! Simple vector DB chunk indexing with optional reranker support.
+//! Local vector indexing and retrieval.
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::rag::embeddings;
+use crate::rag::retrieval::{LibrarySearch, search_library};
+use crate::search::searcher::FullSearchResult;
 use crate::state::AppState;
 
 // ── Types ────────────────────────────────────────────────────────
@@ -25,13 +28,21 @@ pub struct RagSearchResult {
     pub entry_title: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RagSearchResponse {
-    pub results: Vec<RagSearchResult>,
-    pub reranked: bool,
-    pub total_results: usize,
-    pub query_time_ms: u64,
+#[derive(Debug, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum RagSearchResponse {
+    Semantic {
+        results: Vec<RagSearchResult>,
+        query_time_ms: u64,
+    },
+    FullText {
+        reason: &'static str,
+        results: Vec<FullSearchResult>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -40,75 +51,10 @@ pub struct RagStatus {
     pub entries_indexed: i64,
     pub total_parseable: i64,
     pub total_chunks: i64,
+    pub semantic_available: bool,
 }
 
-// ── Helper: resolve configs from settings ────────────────────────
-
-async fn get_setting(db: &sqlx::SqlitePool, key: &str) -> Option<String> {
-    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .ok()
-        .flatten()
-}
-
-async fn resolve_embed_config(db: &sqlx::SqlitePool) -> Result<crate::rag::embeddings::EmbeddingConfig, String> {
-    crate::rag::embeddings::resolve_embedding_config(db).await
-}
-
-async fn resolve_reranker_config(db: &sqlx::SqlitePool) -> Option<crate::rag::retrieval::RerankerConfig> {
-    let provider = get_setting(db, "reranker_provider").await?;
-    let model = get_setting(db, "reranker_model").await?;
-
-    let llm_provider = get_setting(db, "llm_provider").await.unwrap_or_default();
-    let api_key = if provider == "omlx" || provider == llm_provider {
-        get_setting(db, &format!("llm_api_key_{}", llm_provider)).await.unwrap_or_default()
-    } else {
-        get_setting(db, &format!("reranker_api_key_{}", provider)).await.unwrap_or_default()
-    };
-
-    let base_url = if provider == "omlx" || provider == llm_provider {
-        get_setting(db, "llm_base_url").await
-            .unwrap_or_else(|| crate::rag::embeddings::default_base_url(&provider))
-    } else {
-        crate::rag::embeddings::default_base_url(&provider)
-    };
-
-    Some(crate::rag::retrieval::RerankerConfig {
-        provider_type: provider,
-        api_key,
-        base_url,
-        model,
-    })
-}
-
-async fn open_vector_store(
-    library_path: &std::path::Path,
-    dimension: usize,
-) -> Result<crate::rag::store::VectorStore, String> {
-    let lance_path = library_path.join(".local.nosync").join("rag_vectors");
-    crate::rag::store::VectorStore::new(&lance_path, dimension).await
-}
-
-async fn resolve_dimension(
-    embed_config: &crate::rag::embeddings::EmbeddingConfig,
-) -> Result<usize, String> {
-    match crate::rag::embeddings::probe_dimension(embed_config).await {
-        Ok(d) => Ok(d),
-        Err(_) => crate::rag::embeddings::known_dimension(
-            &embed_config.provider_type,
-            &embed_config.model,
-        )
-        .ok_or_else(|| {
-            "Could not determine embedding dimension. Check your embedding model.".to_string()
-        }),
-    }
-}
-
-// ── Commands ─────────────────────────────────────────────────────
-
-/// Search across all indexed documents using vector similarity + optional reranking.
+/// Search the local index using vector similarity.
 #[tauri::command]
 pub async fn rag_search(
     state: State<'_, AppState>,
@@ -119,42 +65,20 @@ pub async fn rag_search(
     let limit = limit.unwrap_or(10).min(50);
     let db = &state.db;
 
-    let embed_config = resolve_embed_config(db).await?;
-    let dimension = resolve_dimension(&embed_config).await?;
-
     let lib_path = state.library_path.read().await;
-    let store = open_vector_store(&lib_path, dimension).await?;
-
-    if store.is_empty().await {
-        return Ok(RagSearchResponse {
-            results: Vec::new(),
-            reranked: false,
-            total_results: 0,
-            query_time_ms: start.elapsed().as_millis() as u64,
-        });
-    }
-
-    let reranker = resolve_reranker_config(db).await;
-    let has_reranker = reranker.is_some();
-
-    let results = crate::rag::retrieval::search_documents(
-        &store,
-        &embed_config,
-        &query,
-        limit,
-        reranker.as_ref(),
-        None,
-    )
-    .await?;
-
-    let total_results = results.len();
+    let results = match search_library(&lib_path, &state.search_index, &query, limit).await? {
+        LibrarySearch::Semantic(results) => results,
+        LibrarySearch::FullText { reason, results } => {
+            return Ok(RagSearchResponse::FullText { reason, results });
+        }
+    };
 
     let mut out = Vec::with_capacity(results.len());
     for r in results {
         let entry_info: Option<(i64, Option<String>)> = sqlx::query_as(
             "SELECT e.id, e.title FROM entries e \
              JOIN attachments a ON a.entry_id = e.id \
-             WHERE a.id = ? LIMIT 1",
+             WHERE a.id = ? AND e.is_deleted = 0 LIMIT 1",
         )
         .bind(r.document_id.parse::<i64>().unwrap_or(-1))
         .fetch_optional(db)
@@ -162,6 +86,9 @@ pub async fn rag_search(
         .ok()
         .flatten();
 
+        let Some((entry_id, entry_title)) = entry_info else {
+            continue;
+        };
         out.push(RagSearchResult {
             chunk_id: r.chunk_id,
             document_id: r.document_id,
@@ -172,15 +99,13 @@ pub async fn rag_search(
             content: r.content,
             relevance_score: r.relevance_score,
             level: r.level,
-            entry_id: entry_info.as_ref().map(|(id, _)| *id),
-            entry_title: entry_info.and_then(|(_, t)| t),
+            entry_id: Some(entry_id),
+            entry_title,
         });
     }
 
-    Ok(RagSearchResponse {
+    Ok(RagSearchResponse::Semantic {
         results: out,
-        reranked: has_reranker,
-        total_results,
         query_time_ms: start.elapsed().as_millis() as u64,
     })
 }
@@ -190,15 +115,14 @@ pub async fn rag_search(
 pub async fn rag_status(state: State<'_, AppState>) -> Result<RagStatus, String> {
     let db = &state.db;
 
-    let entries_indexed: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM entries WHERE rag_indexed = 1 AND is_deleted = 0",
-    )
-    .fetch_one(db)
-    .await
-    .unwrap_or(0);
+    let entries_indexed: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM entries WHERE rag_indexed = 1 AND is_deleted = 0")
+            .fetch_one(db)
+            .await
+            .unwrap_or(0);
 
     let total_parseable: i64 = sqlx::query_scalar(
-        "SELECT COUNT(DISTINCT a.entry_id) FROM attachments a WHERE a.markdown_path IS NOT NULL",
+        "SELECT COUNT(DISTINCT a.entry_id) FROM attachments a JOIN entries e ON a.entry_id = e.id WHERE a.markdown_path IS NOT NULL AND e.is_deleted = 0",
     )
     .fetch_one(db)
     .await
@@ -210,15 +134,14 @@ pub async fn rag_status(state: State<'_, AppState>) -> Result<RagStatus, String>
         entries_indexed,
         total_parseable,
         total_chunks,
+        semantic_available: embeddings::check_available().await.is_ok(),
     })
 }
 
 /// Index a single entry into the RAG vector store (via job queue).
 #[tauri::command]
-pub async fn rag_index_entry(
-    state: State<'_, AppState>,
-    entry_id: i64,
-) -> Result<String, String> {
+pub async fn rag_index_entry(state: State<'_, AppState>, entry_id: i64) -> Result<String, String> {
+    embeddings::check_available().await?;
     let title: String = sqlx::query_scalar("SELECT title FROM entries WHERE id = ?")
         .bind(entry_id)
         .fetch_optional(&state.db)
@@ -227,7 +150,7 @@ pub async fn rag_index_entry(
         .unwrap_or_else(|| format!("Entry {}", entry_id));
 
     let short_title = if title.len() > 50 {
-        format!("{}...", &title[..47])
+        format!("{}...", title.chars().take(47).collect::<String>())
     } else {
         title.clone()
     };
@@ -264,15 +187,22 @@ pub async fn rag_index_all(state: State<'_, AppState>) -> Result<String, String>
     .map_err(|e| e.to_string())?;
 
     let count = entries.len();
+    if count > 0 {
+        embeddings::check_available().await?;
+    }
     for (entry_id, title) in &entries {
         let title = title.as_deref().unwrap_or("Untitled");
         let payload = serde_json::json!({ "entryId": entry_id });
-        let _ = state.job_queue.enqueue(
-            crate::jobs::types::JobType::RagIndex,
-            Some(format!("Semantic Index: {}", title)),
-            payload,
-            0,
-        ).await;
+        state
+            .job_queue
+            .enqueue(
+                crate::jobs::types::JobType::RagIndex,
+                Some(format!("Semantic Index: {}", title)),
+                payload,
+                0,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
     }
 
     Ok(format!("Enqueued {} entries for semantic indexing", count))
@@ -281,26 +211,15 @@ pub async fn rag_index_all(state: State<'_, AppState>) -> Result<String, String>
 /// Rebuild the entire RAG index (drop and re-create).
 #[tauri::command]
 pub async fn rag_rebuild(state: State<'_, AppState>) -> Result<(), String> {
-    let lib_path = state.library_path.read().await;
-    let lance_path = lib_path.join(".local.nosync").join("rag_vectors");
+    embeddings::check_available().await?;
+    let lib_path = state.library_path.write().await;
+    let lance_path = embeddings::index_path(&lib_path);
 
     // Drop the vector store
     if lance_path.exists() {
         std::fs::remove_dir_all(&lance_path)
             .map_err(|e| format!("Failed to delete RAG vectors: {}", e))?;
     }
-
-    // Drop legacy summaries table if it exists
-    let _ = sqlx::query("DROP TABLE IF EXISTS document_summaries")
-        .execute(&state.db)
-        .await;
-
-    // Clean up stale settings from removed features
-    let _ = sqlx::query(
-        "DELETE FROM settings WHERE key IN ('rag_gen_model', 'crag_enabled', 'crag_upper_threshold', 'crag_lower_threshold', 'raptor_enabled', 'raptor_token_budget', 'raptor_retrieval_mode')"
-    )
-    .execute(&state.db)
-    .await;
 
     // Reset rag_indexed flags
     sqlx::query("UPDATE entries SET rag_indexed = 0, rag_indexed_at = NULL")

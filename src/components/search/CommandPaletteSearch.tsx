@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Command } from "cmdk";
 import {
   Search, Zap, Loader2, FileSearch, Compass, ChevronDown,
@@ -63,7 +63,6 @@ export function useSearchState(): SearchState {
 }
 
 export function useSearchEffects(state: SearchState) {
-  const searchTimeoutRef = useRef<number | null>(null);
   const {
     search, searchMode, quickScope,
     setSearchResults, setFullSearchResults, setSemanticResults, setSearchPipeline,
@@ -71,7 +70,7 @@ export function useSearchEffects(state: SearchState) {
   } = state;
 
   useEffect(() => {
-    if (searchTimeoutRef.current) window.clearTimeout(searchTimeoutRef.current);
+    setSearchPipeline(null);
     if (!search.trim()) {
       setSearchResults([]); setFullSearchResults([]); setSemanticResults([]);
       setIsSearching(false); setSearchError(null);
@@ -79,38 +78,54 @@ export function useSearchEffects(state: SearchState) {
       return;
     }
     setIsSearching(true); setSearchError(null);
-    searchTimeoutRef.current = window.setTimeout(async () => {
+    let active = true;
+    const searchTimeout = window.setTimeout(async () => {
       try {
         if (searchMode === "semantic") {
-          setSearchPipeline(null);
           const response = await ragSearch(search.trim(), 20);
-          setSemanticResults(response.results);
-          setSearchPipeline({ reranked: response.reranked, queryTimeMs: response.queryTimeMs });
-          setSearchResults([]); setFullSearchResults([]);
-          setSearchTotal(response.totalResults); setHasMoreResults(false);
+          if (!active) return;
+          setSearchResults([]);
+          setSearchTotal(response.results.length);
+          setHasMoreResults(false);
+          if (response.kind === "semantic") {
+            setSemanticResults(response.results);
+            setFullSearchResults([]);
+            setSearchPipeline({ kind: "semantic", queryTimeMs: response.queryTimeMs });
+          } else {
+            setSemanticResults([]);
+            setFullSearchResults(response.results);
+            setSearchPipeline({ kind: "fullText", reason: response.reason });
+          }
         } else if (searchMode === "full") {
           const results = await fullTextSearch(search.trim(), 50, 0);
+          if (!active) return;
           setFullSearchResults(results); setSearchResults([]); setSemanticResults([]);
           setSearchTotal(results.length); setHasMoreResults(false);
         } else {
           const result = await getEntriesPaged({ searchQuery: search.trim(), searchScope: quickScope, limit: 20, offset: 0 });
+          if (!active) return;
           setSearchResults(result.entries); setFullSearchResults([]); setSemanticResults([]);
           setSearchTotal(result.total); setSearchOffset(result.entries.length);
           setHasMoreResults(result.entries.length < result.total);
         }
       } catch (err) {
+        if (!active) return;
         console.error("Search error:", err);
         const errMsg = String(err);
         if (searchMode === "semantic") {
-          if (errMsg.includes("dimension") || errMsg.includes("vector")) setSearchError("Embedding model mismatch — rebuild the Semantic Index in Settings.");
-          else if (errMsg.includes("fastembed") || errMsg.includes("onnx")) setSearchError("Embedding model failed to load. Try a different model in Settings → AI & Search.");
-          else setSearchError("Semantic search failed. Check your embedding configuration in Settings.");
+          setSearchError("Library search failed. Try a different search.");
         } else if (searchMode === "full") { setSearchError("Full-text search failed. Try rebuilding the search index in Settings."); }
         else { setSearchError(`Search failed: ${errMsg.slice(0, 120)}`); }
         setSearchResults([]); setFullSearchResults([]); setSemanticResults([]);
         setSearchTotal(0); setSearchOffset(0); setHasMoreResults(false);
-      } finally { setIsSearching(false); }
+      } finally {
+        if (active) setIsSearching(false);
+      }
     }, searchMode === "semantic" ? 600 : 150);
+    return () => {
+      active = false;
+      window.clearTimeout(searchTimeout);
+    };
   }, [search, searchMode, quickScope]);
 }
 

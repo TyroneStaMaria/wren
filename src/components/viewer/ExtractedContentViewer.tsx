@@ -8,7 +8,6 @@ import {
   type ParsedContentFull,
 } from "@/services/tauri/commands";
 import { useJobStore } from "@/stores/jobStore";
-import { useSettingsStore } from "@/stores/settingsStore";
 import { useLibraryStore } from "@/stores/libraryStore";
 import { useUIStore } from "@/stores/uiStore";
 import { toast } from "@/stores/toastStore";
@@ -112,10 +111,6 @@ export function ExtractedContentViewer({
     [],
   );
 
-  const llmApiKey = useSettingsStore((s) => s.llmApiKey);
-  const llmProvider = useSettingsStore((s) => s.llmProvider);
-  const isLocalProvider = llmProvider === "ollama";
-  const hasApiKey = isLocalProvider || llmApiKey.length > 0;
 
   // Watch for job completion to auto-refresh
   const jobs = useJobStore((s) => s.jobs);
@@ -455,7 +450,7 @@ export function ExtractedContentViewer({
                 size="sm"
                 className="h-7 text-xs gap-1.5"
                 onClick={handleParse}
-                disabled={!hasApiKey || enqueueing}
+                disabled={enqueueing}
                 title="Resume parsing from checkpoint"
               >
                 {enqueueing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Layers className="h-3 w-3" />}
@@ -468,8 +463,8 @@ export function ExtractedContentViewer({
                 size="sm"
                 className="h-7 text-xs gap-1.5"
                 onClick={handleParse}
-                disabled={!hasApiKey || enqueueing}
-                title={hasApiKey ? "Parse with AI into structured sections" : "Configure an LLM API key in Settings first"}
+                disabled={enqueueing}
+                title="Parse with AI into structured sections"
               >
                 {enqueueing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Layers className="h-3 w-3" />}
                 Parse with AI

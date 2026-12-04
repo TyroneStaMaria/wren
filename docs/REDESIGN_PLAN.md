@@ -138,7 +138,7 @@ Opening a Research Project opens a dedicated 2-pane editorial workspace (can liv
 **Goal:** Replace Wren's sprawling 6-provider API-key setup with **Sign in with ChatGPT (BYOS)** — modeled directly on Maehwa's `vendor/siwc-local` integration — and build a quiet, chat-first AI research collaborator that stays out of your way until you invoke it.
 
 ### 1. OpenAI BYOS Connection Layer (`Sign in with ChatGPT` via `siwc-local` Node Sidecar)
-Replaces the multi-provider API-key plumbing (`anthropic.rs`, `gemini.rs`, `ollama.rs`, `omlx.rs`, and the 732-line [AISearchSection.tsx](../src/components/settings/sections/AISearchSection.tsx)) with a single clean ChatGPT subscription connection powered by unmodified `vendor/siwc-local`:
+Wren uses the ChatGPT subscription through [AI & Search settings](../src/components/settings/sections/AISearchSection.tsx) and the vendored `siwc-local` integration.
 - **Vendor Copy**: Copy OpenAI's official `siwc-local` devkit (preserving `LICENSE` and `THIRD_PARTY_NOTICES.md`) verbatim into `vendor/siwc-local` so upstream updates stay a drop-in replacement.
 - **Lightweight Node Sidecar (`services/chatgpt-sidecar/`)**:
   - Small (~150-line) local HTTP server bound strictly to `127.0.0.1:0` (ephemeral port), authenticated with a random per-launch bearer secret passed from Rust via env/stdin.
@@ -150,7 +150,7 @@ Replaces the multi-provider API-key plumbing (`anthropic.rs`, `gemini.rs`, `olla
   - **Lifecycle owned by Rust (`src-tauri/src/llm/sidecar.rs`)**: Spawned lazily or on startup by Tauri, monitored/restarted if crashed, cleanly terminated on app exit (`RunEvent::Exit`). Uses local `node` in dev (with optional bundled Node binary for standalone `.app` packaging).
   - **Zero token exposure to WebView**: Frontend talks only to Rust Tauri commands (`chatgpt_session`, `chatgpt_sign_in`, `chatgpt_complete_callback`, `chatgpt_disconnect`, `chatgpt_list_models`, `companion_send_message`), which return only sanitized `SessionState` and streamed text/reasoning events.
 - **Rust `LlmProvider` Integration**: Add `ChatGptSidecarProvider` implementing Wren's existing `LlmProvider` trait (plus streaming support for the Companion) so existing background jobs (optional metadata extraction, doc parsing) and the new Companion all route through the same ChatGPT BYOS connection.
-- **Embeddings / Semantic Search**: Keep Wren's **local embeddings** (`embeddingSource: "local"`) for RAG indexing so semantic search stays 100% local and requires no separate OpenAI API key.
+- **Semantic search** uses the macOS English sentence model. Wren uses local full-text search when the semantic model or index is unavailable.
 - **Simplified Settings UI**: Replace the 732-line multi-provider form in [AISearchSection.tsx](../src/components/settings/sections/AISearchSection.tsx) with a clean **ChatGPT Account** panel (Sign in / Continue in ChatGPT ↗ / manual callback fallback / Account email & plan-sharing status / Model picker / Usage link `https://chatgpt.com/settings/usage` / Disconnect + Local Semantic Index controls).
 
 ### 2. Chat-First Research Companion (Quiet, Grounded, Non-Spoonfeeding)

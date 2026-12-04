@@ -1148,19 +1148,6 @@ export async function getMarkdownContent(attachmentId: number): Promise<string |
   return invoke('get_markdown_content', { attachmentId });
 }
 
-export interface PaperCompanionTurn {
-  role: "user" | "assistant";
-  content: string;
-}
-
-export async function askPaperCompanion(
-  entryId: number,
-  attachmentId: number | undefined,
-  turns: PaperCompanionTurn[],
-): Promise<string> {
-  return invoke("ask_paper_companion", { entryId, attachmentId, turns });
-}
-
 export async function saveMarkdownContent(attachmentId: number, content: string): Promise<void> {
   return invoke('save_markdown_content', { attachmentId, content });
 }
@@ -1387,14 +1374,6 @@ export async function deleteParsedContent(attachmentId: number): Promise<void> {
   return invoke('delete_parsed_content', { attachmentId });
 }
 
-export async function listLlmModels(): Promise<LlmModelInfo[]> {
-  return invoke('list_llm_models');
-}
-
-export async function validateLlmConfig(): Promise<boolean> {
-  return invoke('validate_llm_config');
-}
-
 // =====================================================
 // RAG (Document Search) Commands
 // =====================================================
@@ -1417,6 +1396,7 @@ export interface RagStatus {
   entriesIndexed: number;
   totalParseable: number;
   totalChunks: number;
+  semanticAvailable: boolean;
 }
 
 // =====================================================
@@ -1438,12 +1418,9 @@ export async function extractMetadataWithAi(entryId: number): Promise<string> {
   return invoke('extract_metadata_with_ai', { entryId });
 }
 
-export interface RagSearchResponse {
-  results: RagSearchResult[];
-  reranked: boolean;
-  totalResults: number;
-  queryTimeMs: number;
-}
+export type RagSearchResponse =
+  | { kind: "semantic"; results: RagSearchResult[]; queryTimeMs: number }
+  | { kind: "fullText"; results: FullSearchResult[]; reason: string };
 
 export async function ragSearch(
   query: string,

@@ -327,6 +327,12 @@ pub struct Collection {
     pub parent_id: Option<i64>,
     #[serde(rename = "itemCount")]
     pub item_count: i64,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(rename = "isProject", default)]
+    pub is_project: Option<bool>,
+    #[serde(rename = "matrixTableKey", default)]
+    pub matrix_table_key: Option<String>,
 }
 
 // =====================================================

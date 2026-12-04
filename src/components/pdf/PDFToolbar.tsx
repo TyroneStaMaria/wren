@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  BookOpen,
   Pencil,
   Printer,
   PanelRightClose,
@@ -52,6 +53,8 @@ interface PDFToolbarProps {
   onShapeColorChange: (color: string) => void;
   annotationCount?: number;
   onOpenAnnotationsPanel?: () => void;
+  referenceCount?: number;
+  onJumpToReferences?: () => void;
   leftPanelOpen: boolean;
   onToggleLeftPanel: () => void;
   infoPaneOpen: boolean;
@@ -97,6 +100,8 @@ export function PDFToolbar({
   onShapeColorChange,
   annotationCount = 0,
   onOpenAnnotationsPanel,
+  referenceCount = 0,
+  onJumpToReferences,
   leftPanelOpen,
   onToggleLeftPanel,
   infoPaneOpen,
@@ -205,6 +210,29 @@ export function PDFToolbar({
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Show highlights and notes</TooltipContent>
+              </Tooltip>
+            )}
+
+            {referenceCount > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 gap-1 px-1.5 font-mono text-[11px] tabular-nums text-muted-foreground hover:text-foreground"
+                    onClick={onJumpToReferences}
+                    disabled={!onJumpToReferences}
+                    aria-label={`Jump to references (${referenceCount})`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    <span>{referenceCount}</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {onJumpToReferences
+                    ? `Jump to References (${referenceCount})`
+                    : `${referenceCount} extracted references`}
+                </TooltipContent>
               </Tooltip>
             )}
 

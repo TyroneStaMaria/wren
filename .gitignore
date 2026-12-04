@@ -37,3 +37,6 @@ src-tauri/target/
 # Removed dependencies (kreuzberg OCR cache)
 src-tauri/.kreuzberg/
 src-tauri/resources/libpdfium.dylib
+
+src-tauri/resources/chatgpt-sidecar/*
+!src-tauri/resources/chatgpt-sidecar/.gitkeep

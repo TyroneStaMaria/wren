@@ -6,7 +6,6 @@ import {
   type ParsedContentFull,
 } from "@/services/tauri/commands";
 import { useJobStore } from "@/stores/jobStore";
-import { useSettingsStore } from "@/stores/settingsStore";
 import { useLibraryStore } from "@/stores/libraryStore";
 import { toast } from "@/stores/toastStore";
 import { RichMarkdownEditor } from "@/components/editor/RichMarkdownEditor";
@@ -50,10 +49,6 @@ export function ParsedContentPanel({
   const [showMetadata, setShowMetadata] = useState(false);
   const libraryLayout = useUIStore((s) => s.libraryLayout);
 
-  const llmApiKey = useSettingsStore((s) => s.llmApiKey);
-  const llmProvider = useSettingsStore((s) => s.llmProvider);
-  const isLocalProvider = llmProvider === "ollama";
-  const hasApiKey = isLocalProvider || llmApiKey.length > 0;
 
   // Watch for job completion to auto-refresh
   const jobs = useJobStore((s) => s.jobs);
@@ -234,7 +229,7 @@ export function ParsedContentPanel({
             </div>
             <Button
               onClick={handleParse}
-              disabled={!hasApiKey || enqueueing}
+              disabled={enqueueing}
               className="gap-2"
             >
               {enqueueing ? (
@@ -244,11 +239,7 @@ export function ParsedContentPanel({
               )}
               {status === "failed" ? "Retry Parse" : "Parse with AI"}
             </Button>
-            {!hasApiKey && !isLocalProvider && (
-              <p className="text-xs text-muted-foreground">
-                Configure an LLM API key in Settings to enable parsing.
-              </p>
-            )}
+
           </div>
         </div>
       </div>
@@ -285,7 +276,7 @@ export function ParsedContentPanel({
               </div>
               <Button
                 onClick={handleParse}
-                disabled={!hasApiKey || enqueueing}
+                disabled={enqueueing}
                 className="gap-2"
               >
                 {enqueueing ? (

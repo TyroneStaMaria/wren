@@ -13,7 +13,7 @@ struct SettingRow {
 #[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<Vec<Setting>, String> {
     let settings: Vec<SettingRow> = sqlx::query_as::<_, SettingRow>(
-        "SELECT key, value, value_type FROM settings"
+        "SELECT key, value, value_type FROM settings WHERE key NOT GLOB 'llm_api_key*' AND key NOT GLOB 'reranker_api_key*'"
     )
     .fetch_all(&state.db)
     .await
@@ -64,6 +64,9 @@ pub async fn get_library_path(state: State<'_, AppState>) -> Result<String, Stri
 /// Get a single setting value by key
 #[tauri::command]
 pub async fn get_setting_value_cmd(state: State<'_, AppState>, key: String) -> Result<Option<String>, String> {
+    if key.starts_with("llm_api_key") || key.starts_with("reranker_api_key") {
+        return Ok(None);
+    }
     Ok(get_setting_value(&state.db, &key).await)
 }
 

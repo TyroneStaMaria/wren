@@ -136,6 +136,34 @@ export const useTabStore = create<TabState>()(
           }
         }
 
+        // Check if collection/project already has a tab open
+        if (tab.type === "collection" && tab.data?.collectionId !== undefined) {
+          const existing = state.tabs.find(
+            (t) =>
+              t.type === "collection" &&
+              t.data?.collectionId === tab.data?.collectionId
+          );
+          if (existing) {
+            const existingPane = getTabPane(existing);
+            set({
+              focusedPane: existingPane,
+              ...(existingPane === "left"
+                ? { activeTabId: existing.id }
+                : { activeRightTabId: existing.id }),
+              tabs: state.tabs.map((t) =>
+                t.id === existing.id
+                  ? {
+                      ...t,
+                      title: tab.title || t.title,
+                      data: { ...t.data, ...tab.data },
+                    }
+                  : t
+              ),
+            });
+            return existing.id;
+          }
+        }
+
         // Check for unique tabs like welcome and library
         if (tab.type === "welcome" || tab.type === "library") {
           const existing = state.tabs.find((t) => t.type === tab.type);

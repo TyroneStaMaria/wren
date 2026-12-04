@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState, useCallback, useImperativeHandle, forwardRef } from "react";
 import { EditorView, keymap } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
+import { acceptCompletion, autocompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
@@ -9,7 +10,7 @@ import "katex/dist/katex.min.css";
 import debounce from "lodash.debounce";
 import { markdownRenderPlugin, markdownClickHandler, blockDecorationField, refreshBlockDecorations } from "./extensions/markdownRendering";
 import { markdownRenderTheme } from "./extensions/markdownTheme";
-import { slashCommandPlugin } from "./extensions/slashCommands";
+import { projectWikiCompletion, slashCommandPlugin } from "./extensions/slashCommands";
 import { jumpToReadingQuestion, readingQuestionLinks } from "./extensions/readingQuestions";
 import {
   noteAnnotationsField,
@@ -44,6 +45,24 @@ import { toast } from "@/stores/toastStore";
 
 const markdownSaves = new Map<number, Promise<void>>();
 
+const projectCompletionTheme = EditorView.theme({
+  ".cm-tooltip.cm-tooltip-autocomplete": {
+    backgroundColor: "hsl(var(--popover))",
+    color: "hsl(var(--popover-foreground))",
+    border: "1px solid hsl(var(--border))",
+    borderRadius: "6px",
+  },
+  ".cm-tooltip-autocomplete > ul": {
+    maxWidth: "min(480px, 90vw)",
+    fontSize: "13px",
+  },
+  ".cm-tooltip-autocomplete > ul > li": { padding: "6px 8px" },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
+    backgroundColor: "hsl(var(--accent))",
+    color: "hsl(var(--accent-foreground))",
+  },
+});
+
 export async function waitForMarkdownSave(attachmentId: number) {
   await markdownSaves.get(attachmentId);
 }
@@ -54,7 +73,7 @@ export async function waitForMarkdownSave(attachmentId: number) {
 
 export interface RichMarkdownEditorRef {
   /** Flush any pending saves immediately */
-  flush: () => void;
+  flush: () => Promise<void>;
   /** Reindex if content changed since last reindex */
   reindexIfNeeded: () => Promise<void>;
   /** Append a Markdown snippet to the end of the document and focus the editor */
@@ -80,6 +99,7 @@ interface RichMarkdownEditorProps {
   onSave?: (attachmentId: number, content: string) => Promise<void>;
   onDirtyChange?: (dirty: boolean) => void;
   onContentChange?: (content: string) => void;
+  projectCompletion?: CompletionSource;
   className?: string;
   infoPaneOpen?: boolean;
   onToggleInfoPane?: () => void;
@@ -103,6 +123,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
       onSave,
       onDirtyChange,
       onContentChange,
+      projectCompletion,
       className,
       infoPaneOpen,
       onToggleInfoPane,
@@ -112,6 +133,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
   ) {
     const containerRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<EditorView | null>(null);
+    const completionConfig = useRef(new Compartment()).current;
     const [editorView, setEditorView] = useState<EditorView | null>(null);
     const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
     const needsReindexRef = useRef(false);
@@ -166,7 +188,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
         savedFadeTimerRef.current = setTimeout(() => setSaveStatus("idle"), 2000);
       } catch (err) {
         console.error("Failed to save markdown:", err);
-        toast.error("Could not save the note.");
+        toast.error(onSaveRef.current && err instanceof Error ? err.message : "Could not save the note.");
         setSaveStatus("idle");
       }
     });
@@ -201,8 +223,9 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
 
     // Expose imperative handle
     useImperativeHandle(ref, () => ({
-      flush() {
+      async flush() {
         debouncedSave.flush();
+        await waitForMarkdownSave(attachmentIdRef.current);
       },
       async reindexIfNeeded() {
         if (needsReindexRef.current) {
@@ -417,6 +440,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
         markdownRenderTheme,
         searchHighlightField,
         slashCommandPlugin,
+        completionConfig.of([]),
         readingQuestionLinks,
         noteAnnotationsField,
         commentClickHandler,
@@ -429,7 +453,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
           : [
               EditorView.updateListener.of((update) => {
                 if (update.docChanged) {
-                  onDirtyChange?.(true);
+                  onDirtyChangeRef.current?.(true);
                   const text = update.state.doc.toString();
                   onContentChangeRef.current?.(text);
                   debouncedSave(attachmentIdRef.current, text);
@@ -457,6 +481,19 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
         setEditorView(null);
       };
     }, []); // Only create once
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: completionConfig.reconfigure(projectCompletion && !readOnly
+          ? [autocompletion({
+              override: [projectCompletion],
+              activateOnTypingDelay: 0,
+              interactionDelay: 0,
+            }), keymap.of([{ key: "Tab", run: acceptCompletion }]),
+              projectCompletionTheme, projectWikiCompletion.of(true)]
+          : []),
+      });
+    }, [completionConfig, projectCompletion, readOnly]);
 
     // Initialize Shiki and subscribe to theme changes
     useEffect(() => {

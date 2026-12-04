@@ -19,7 +19,10 @@ export interface SearchState {
   setFullSearchResults: React.Dispatch<React.SetStateAction<FullSearchResult[]>>;
   semanticResults: RagSearchResult[];
   setSemanticResults: React.Dispatch<React.SetStateAction<RagSearchResult[]>>;
-  searchPipeline: { reranked: boolean; queryTimeMs: number } | null;
+  searchPipeline:
+    | { kind: "semantic"; queryTimeMs: number }
+    | { kind: "fullText"; reason: string }
+    | null;
   setSearchPipeline: React.Dispatch<React.SetStateAction<SearchState["searchPipeline"]>>;
   isSearching: boolean;
   setIsSearching: React.Dispatch<React.SetStateAction<boolean>>;
@@ -45,26 +48,19 @@ export function SearchResults({ state, isLoadingMoreResults, onSelect, onOpenTab
 
   return (
     <>
+      {searchMode === "semantic" && searchPipeline?.kind === "fullText" && (
+        <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+          {searchPipeline.reason} Wren used full-text search.
+        </p>
+      )}
       <Command.Empty className="py-12 text-center">
         <Search className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
         {isSearching ? (
-          <div className="space-y-1">
-            <p className="text-sm text-muted-foreground">
-              {searchMode === "semantic" ? "Running semantic search\u2026" : "Searching\u2026"}
-            </p>
-            {searchMode === "semantic" && (
-              <p className="text-[10px] text-muted-foreground/50">
-                Embedding query → vector search → reranking → evaluating relevance
-              </p>
-            )}
-          </div>
+          <p className="text-sm text-muted-foreground">
+            {searchMode === "semantic" ? "Running semantic search…" : "Searching…"}
+          </p>
         ) : searchError ? (
-          <>
-            <p className="text-sm text-destructive">{searchError}</p>
-            <p className="text-xs text-muted-foreground/60 mt-1">
-              Open Settings to fix the configuration
-            </p>
-          </>
+          <p className="text-sm text-destructive">{searchError}</p>
         ) : (
           <>
             <p className="text-sm text-muted-foreground">No results found</p>
@@ -184,11 +180,10 @@ export function SearchResults({ state, isLoadingMoreResults, onSelect, onOpenTab
             <div className="text-xs font-semibold text-muted-foreground/70 uppercase tracking-wider">
               Semantic Results ({semanticResults.length})
             </div>
-            {searchPipeline && (
-              <div className="flex gap-2 text-[10px] text-muted-foreground/50">
-                {searchPipeline.reranked && <span>reranked</span>}
-                <span>{searchPipeline.queryTimeMs}ms</span>
-              </div>
+            {searchPipeline?.kind === "semantic" && (
+              <span className="text-[10px] text-muted-foreground/50">
+                {searchPipeline.queryTimeMs} ms
+              </span>
             )}
           </div>
           {semanticResults.map((result, idx) => (

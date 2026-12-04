@@ -40,6 +40,11 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
     run_incremental_migrations(pool).await?;
 
     migrate_reading_desk(pool).await?;
+    migrate_chatgpt_connection(pool).await?;
+    migrate_local_semantic_index(pool).await?;
+    crate::pdf::references::migrate_entry_references(pool).await?;
+    super::projects::migrate_projects(pool).await?;
+    crate::companion::initialize(pool).await?;
 
     tracing::info!("Database migrations complete");
     Ok(())
@@ -88,6 +93,48 @@ async fn migrate_reading_desk(pool: &SqlitePool) -> Result<()> {
         .await?;
     for id in ids {
         super::citekeys::assign_citekey(&mut tx, id, None).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn migrate_chatgpt_connection(pool: &SqlitePool) -> Result<()> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let applied = sqlx::query("INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (6, 'chatgpt_connection_and_local_embeddings')")
+        .execute(&mut *tx)
+        .await?;
+    if applied.rows_affected() == 1 {
+        sqlx::query("UPDATE entries SET rag_indexed = 0, rag_indexed_at = NULL")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE settings SET value = 'false' WHERE key IN ('llm_auto_parse', 'ai_auto_metadata')")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "UPDATE jobs SET status = 'cancelled', completed_at = datetime('now'), error_message = 'Choose a ChatGPT model and start a new job.'
+             WHERE job_type IN ('llm_parse', 'metadata_extract') AND status IN ('pending', 'running', 'paused')",
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn migrate_local_semantic_index(pool: &SqlitePool) -> Result<()> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let applied = sqlx::query(
+        "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (7, 'apple_sentence_index')",
+    )
+    .execute(&mut *tx)
+    .await?;
+    if applied.rows_affected() == 1 {
+        sqlx::query("UPDATE entries SET rag_indexed = 0, rag_indexed_at = NULL")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM settings WHERE key = 'embedding_source'")
+            .execute(&mut *tx)
+            .await?;
     }
     tx.commit().await?;
     Ok(())
@@ -359,11 +406,6 @@ async fn run_incremental_migrations(pool: &SqlitePool) -> Result<()> {
     let _ = sqlx::query(
         r#"
         INSERT OR IGNORE INTO settings (key, value, value_type) VALUES
-            ('llm_enabled', 'false', 'boolean'),
-            ('llm_provider', 'openai', 'string'),
-            ('llm_model', 'gpt-4o-mini', 'string'),
-            ('llm_base_url', 'https://api.openai.com/v1', 'string'),
-            ('llm_api_key', '', 'string'),
             ('llm_token_budget', '200000', 'number'),
             ('llm_concurrent_extractions', '3', 'number'),
             ('llm_auto_parse', 'false', 'boolean')
@@ -558,11 +600,6 @@ async fn run_incremental_migrations(pool: &SqlitePool) -> Result<()> {
         .execute(pool)
         .await;
     let _ = sqlx::query("CREATE INDEX IF NOT EXISTS idx_parsed_content_rag ON parsed_content(rag_indexed, status)")
-        .execute(pool)
-        .await;
-
-    // Migrate lmstudio → omlx in settings
-    let _ = sqlx::query("UPDATE settings SET value = 'omlx' WHERE key = 'llm_provider' AND value = 'lmstudio'")
         .execute(pool)
         .await;
 
@@ -1410,7 +1447,6 @@ INSERT OR IGNORE INTO annotation_types (id, name) VALUES
 -- Default settings
 INSERT OR IGNORE INTO settings (key, value, value_type) VALUES
     ('theme', 'system', 'string'),
-    ('embedding_model', 'all-MiniLM-L6-v2', 'string'),
     ('sidebar_width', '240', 'number'),
     ('right_pane_width', '320', 'number'),
     ('right_pane_visible', 'true', 'boolean'),

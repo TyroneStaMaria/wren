@@ -90,3 +90,29 @@
 .pdf-viewer-container[data-selecting="true"] .AreaHighlight__part {
   opacity: 0.3 !important;
 }
+
+/* Inline citation hit-target overlay (Phase 4) */
+.wren-citation-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.wren-citation-hit {
+  position: absolute;
+  pointer-events: none;
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px dotted hsl(var(--primary) / 0.65);
+  border-radius: 2px;
+  padding: 0;
+  margin: 0;
+  transition: background-color 120ms ease, border-bottom-color 120ms ease;
+}
+
+.wren-citation-hit:focus-visible {
+  background: hsl(var(--primary) / 0.14);
+  border-bottom: 1.5px solid hsl(var(--primary));
+  outline: none;
+}

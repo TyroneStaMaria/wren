@@ -31,7 +31,7 @@ pub struct PipelineConfig {
     pub context_window: usize,
     /// Max total tokens across all pipeline stages (default: 200_000).
     pub max_token_budget: u32,
-    /// Parallel section extractions (default: 3, use 1 for local Ollama).
+    /// Maximum number of sections to extract at the same time.
     pub max_concurrent_extractions: usize,
     /// Retry count per LLM call (default: 3).
     pub retry_max: u32,

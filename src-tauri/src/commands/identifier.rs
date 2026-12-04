@@ -43,12 +43,12 @@ pub struct IdentifierImportResult {
     warning: Option<String>,
 }
 
-struct SavedRecord {
-    entry_id: i64,
-    attachment_id: Option<i64>,
-    already_saved: bool,
-    warning: Option<String>,
-    job_id: Option<String>,
+pub(crate) struct SavedRecord {
+    pub(crate) entry_id: i64,
+    pub(crate) attachment_id: Option<i64>,
+    pub(crate) already_saved: bool,
+    pub(crate) warning: Option<String>,
+    pub(crate) job_id: Option<String>,
 }
 
 struct Record {
@@ -90,7 +90,7 @@ pub async fn import_by_identifier(
     })
 }
 
-async fn import_identifier_records(
+pub(crate) async fn import_identifier_records(
     db: &SqlitePool,
     library_path: &RwLock<PathBuf>,
     search_index: &SearchIndex,

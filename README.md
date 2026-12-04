@@ -5,9 +5,9 @@ and annotations on your computer.
 
 ## Requirements
 
-- macOS
+- macOS 14 or later
 - Rust 1.96 or later
-- Node.js 20 or later
+- Node.js 22.12 or later
 - pnpm 10 or later
 - Xcode Command Line Tools
 - Protocol Buffers compiler (`protoc`)
@@ -51,6 +51,13 @@ pnpm tauri:dev
 
 The first PDF extraction downloads about 40 MB of document analysis models.
 The app stores these models for later use.
+
+## ChatGPT and local search
+
+Sign in with ChatGPT to use the Companion, AI metadata extraction, or AI
+document parsing. Semantic search uses the macOS English sentence model.
+If the semantic model or index is unavailable, Wren uses local full-text
+search. See [ChatGPT connection and local semantic search](docs/wiki/chatgpt-connection.md).
 
 ## Checks and build
 

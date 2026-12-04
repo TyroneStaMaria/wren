@@ -16,6 +16,9 @@ struct CollectionRow {
     icon: Option<String>,
     parent_id: Option<i64>,
     item_count: i64,
+    status: String,
+    is_project: i64,
+    matrix_table_key: Option<String>,
 }
 
 #[tauri::command]
@@ -35,7 +38,10 @@ pub async fn get_collections(state: State<'_, AppState>) -> Result<Vec<Collectio
                 FROM collection_entries ce
                 INNER JOIN entries e ON e.id = ce.entry_id
                 WHERE ce.collection_id = c.id AND e.is_deleted = 0
-            ), 0) as item_count
+            ), 0) as item_count,
+            COALESCE(c.status, 'active') as status,
+            COALESCE(c.is_project, 1) as is_project,
+            c.matrix_table_key
         FROM collections c
         ORDER BY c.name
         "#
@@ -55,6 +61,9 @@ pub async fn get_collections(state: State<'_, AppState>) -> Result<Vec<Collectio
             icon: c.icon,
             parent_id: c.parent_id,
             item_count: c.item_count,
+            status: Some(c.status),
+            is_project: Some(c.is_project != 0),
+            matrix_table_key: c.matrix_table_key,
         })
         .collect())
 }
@@ -94,6 +103,9 @@ pub async fn create_collection(
         icon: input.icon,
         parent_id: input.parent_id,
         item_count: 0,
+        status: Some("active".to_string()),
+        is_project: Some(true),
+        matrix_table_key: None,
     })
 }
 

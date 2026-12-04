@@ -49,6 +49,7 @@ interface CollectionItemProps {
   };
   active: boolean;
   onSelect: (id: number, name: string) => void;
+  onFilterInLibrary?: (id: number, name: string) => void;
   onStartRename: (collection: { id: number; name: string; color?: string }) => void;
   onDelete: (id: number, name: string) => void;
   onExportCslJson: (id: number, name: string) => void;
@@ -61,6 +62,7 @@ export function CollectionItem({
   collection,
   active,
   onSelect,
+  onFilterInLibrary,
   onStartRename,
   onDelete,
   onExportCslJson,
@@ -95,6 +97,20 @@ export function CollectionItem({
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent className='w-48'>
+          <ContextMenuItem
+            onClick={() => onSelect(collection.id, collection.name)}
+          >
+            <FolderOpen className='h-4 w-4 mr-2' />
+            Open Project Workspace
+          </ContextMenuItem>
+          {onFilterInLibrary && (
+            <ContextMenuItem
+              onClick={() => onFilterInLibrary(collection.id, collection.name)}
+            >
+              <Settings2 className='h-4 w-4 mr-2' />
+              Filter in Reading Desk
+            </ContextMenuItem>
+          )}
           <ContextMenuItem
             onClick={() =>
               onStartRename({

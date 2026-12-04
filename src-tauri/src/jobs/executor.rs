@@ -3,7 +3,10 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use sqlx::{FromRow, SqlitePool};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
+
+use crate::llm::sidecar::{self, ChatGptSidecar, ChatGptSidecarProvider};
+use crate::rag::embeddings;
 
 use super::queue::CancelFlag;
 use super::types::*;
@@ -606,10 +609,32 @@ async fn execute_ocr_extract(
 
             search_index.commit().await.map_err(|e| e.to_string())?;
 
+            // Auto-extract bibliography references from newly extracted PDF markdown (Phase 4)
+            if worth_saving
+                && let Some(ref text) = result.extracted_text
+            {
+                let pages = crate::pdf::references::split_markdown_into_pages(text);
+                if let Err(e) = crate::pdf::references::extract_and_store_references(
+                    db,
+                    &lib_path,
+                    info.entry_id,
+                    Some(pages),
+                    false,
+                )
+                .await
+                {
+                    tracing::warn!(
+                        "Failed to auto-extract references for entry {}: {}",
+                        info.entry_id,
+                        e
+                    );
+                }
+            }
+
             // Auto-extract metadata with AI if enabled and entry has no real title
             if worth_saving {
                 let auto_metadata = crate::commands::settings::is_setting_enabled(db, "ai_auto_metadata").await;
-                if auto_metadata {
+                if auto_metadata && background_ai_ready(db, app_handle).await {
                     let current_title: Option<String> = sqlx::query_scalar(
                         "SELECT title FROM entries WHERE id = ?",
                     )
@@ -693,19 +718,7 @@ async fn execute_ocr_extract(
             // enqueue an LlmParse job
             if worth_saving {
                 let auto_parse = crate::commands::settings::is_setting_enabled(db, "llm_auto_parse").await;
-                let llm_provider = crate::commands::settings::get_setting_value(db, "llm_provider")
-                    .await
-                    .unwrap_or_else(|| "openai".to_string());
-                let has_api_key = if crate::llm::provider_requires_api_key(&llm_provider) {
-                    crate::commands::settings::get_setting_value(db, &format!("llm_api_key_{llm_provider}"))
-                        .await
-                        .map(|k| !k.is_empty())
-                        .unwrap_or(false)
-                } else {
-                    true // local providers don't need API keys
-                };
-
-                if auto_parse && has_api_key {
+                if auto_parse && background_ai_ready(db, app_handle).await {
                     let parse_payload = serde_json::json!({
                         "attachmentId": payload.attachment_id,
                         "entryId": info.entry_id,
@@ -760,19 +773,13 @@ async fn execute_llm_parse(
     use crate::llm::pipeline;
     use crate::llm::pipeline::classifier::EntryMetadata;
 
-    // ── Read LLM settings from DB ──────────────────────────────────
-    let provider_name = get_setting_value(db, "llm_provider")
-        .await
-        .unwrap_or_else(|| "openai".to_string());
-    let api_key = get_setting_value(db, &format!("llm_api_key_{provider_name}"))
-        .await
-        .unwrap_or_default();
-    let model = get_setting_value(db, "llm_model")
-        .await
-        .unwrap_or_else(|| "gpt-4o-mini".to_string());
-    let base_url = get_setting_value(db, "llm_base_url")
-        .await
-        .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+    let model = sidecar::selected_model(db).await.map_err(|error| error.to_string())?;
+    let sidecar = app_handle.state::<ChatGptSidecar>();
+    if !sidecar.session().await.map_err(|error| error.to_string())?.can_use_plan() {
+        return Err("Connect your ChatGPT plan in Settings → AI & Search.".into());
+    }
+    let provider = ChatGptSidecarProvider(&sidecar);
+    let provider_name = sidecar::PROVIDER_NAME;
     // Default 200k tokens: enough for ~100 pages of PDF text in a single budget cycle.
     // Configurable via Settings → AI & Search → "llm_token_budget".
     let token_budget: u32 = get_setting_value(db, "llm_token_budget")
@@ -791,13 +798,6 @@ async fn execute_llm_parse(
         .await
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
-
-    if crate::llm::provider_requires_api_key(&provider_name) && api_key.is_empty() {
-        return Err("LLM API key not configured. Go to Settings → AI & Search to set it up.".to_string());
-    }
-
-    // ── Create provider ────────────────────────────────────────────
-    let provider = crate::llm::create_provider(&provider_name, api_key, base_url);
 
     // ── Read extracted text from markdown file ─────────────────────
     let markdown_path: Option<String> = sqlx::query_scalar(
@@ -887,11 +887,11 @@ async fn execute_llm_parse(
     let model_ctx = if context_window_override > 0 {
         context_windows::from_override(context_window_override)
     } else {
-        context_windows::default_context(&provider_name, &model)
+        context_windows::default_context(&model)
     };
 
     let config = pipeline::PipelineConfig {
-        provider_name: provider_name.clone(),
+        provider_name: provider_name.to_string(),
         model: model.clone(),
         context_window: model_ctx.context_window,
         max_token_budget: token_budget,
@@ -928,7 +928,7 @@ async fn execute_llm_parse(
     .bind(payload.attachment_id)
     .bind(payload.entry_id)
     .bind(&model)
-    .bind(&provider_name)
+    .bind(provider_name)
     .bind(&now)
     .execute(db)
     .await
@@ -993,7 +993,7 @@ async fn execute_llm_parse(
 
     // ── Run pipeline ───────────────────────────────────────────────
     let result = pipeline::run_pipeline(pipeline::PipelineParams {
-        provider: provider.as_ref(),
+        provider: &provider,
         config: &config,
         extracted_text: &extracted_text,
         entry_metadata: &entry_metadata,
@@ -1126,28 +1126,20 @@ async fn execute_llm_parse(
     }
 }
 
+/// Check the plan only when a local background AI option is enabled.
+async fn background_ai_ready(db: &SqlitePool, app_handle: &AppHandle) -> bool {
+    sidecar::selected_model(db).await.is_ok()
+        && app_handle.state::<ChatGptSidecar>().session().await.is_ok_and(|session| session.can_use_plan())
+}
+
 /// Auto-extract metadata with AI after PDF text extraction.
 async fn auto_extract_metadata(
     db: &SqlitePool,
+    app_handle: &AppHandle,
     entry_id: i64,
     library_path: &Arc<tokio::sync::RwLock<PathBuf>>,
 ) -> Result<(), String> {
-    let provider_name = crate::commands::settings::get_setting_value(db, "llm_provider")
-        .await
-        .unwrap_or_else(|| "openai".to_string());
-    let api_key = crate::commands::settings::get_setting_value(db, &format!("llm_api_key_{}", provider_name))
-        .await
-        .unwrap_or_default();
-    let base_url = crate::commands::settings::get_setting_value(db, "llm_base_url")
-        .await
-        .unwrap_or_default();
-    let model = crate::commands::settings::get_setting_value(db, "llm_model")
-        .await
-        .unwrap_or_default();
-
-    if model.is_empty() {
-        return Err("No LLM model configured".to_string());
-    }
+    let model = sidecar::selected_model(db).await.map_err(|error| error.to_string())?;
 
     // Read extracted text
     let lib_path = library_path.read().await;
@@ -1170,8 +1162,9 @@ async fn auto_extract_metadata(
         return Err("Text too short".to_string());
     }
 
-    let provider = crate::llm::create_provider(&provider_name, api_key, base_url);
-    let metadata = crate::llm::metadata_extractor::extract_metadata(provider.as_ref(), &model, &text)
+    let sidecar = app_handle.state::<ChatGptSidecar>();
+    let provider = ChatGptSidecarProvider(&sidecar);
+    let metadata = crate::llm::metadata_extractor::extract_metadata(&provider, &model, &text)
         .await
         .map_err(|e| format!("{}", e))?;
 
@@ -1269,7 +1262,7 @@ async fn execute_metadata_extract(
 ) -> Result<Option<String>, String> {
     update_progress(app_handle, db, job_id, 0, 1, Some("Extracting metadata with AI...".to_string())).await;
 
-    auto_extract_metadata(db, payload.entry_id, library_path).await?;
+    auto_extract_metadata(db, app_handle, payload.entry_id, library_path).await?;
 
     update_progress(app_handle, db, job_id, 1, 1, Some("Done".to_string())).await;
 
@@ -1290,27 +1283,16 @@ async fn execute_rag_index(
     }
     let total_steps: i64 = 3;
 
-    // Step 1: Resolve embedding config
-    update_progress(app_handle, db, job_id, 0, total_steps, Some("Resolving embedding config...".to_string())).await;
-    let embed_config = crate::rag::embeddings::resolve_embedding_config(db).await?;
-    let dimension = match crate::rag::embeddings::probe_dimension(&embed_config).await {
-        Ok(d) => d,
-        Err(_) => crate::rag::embeddings::known_dimension(&embed_config.provider_type, &embed_config.model)
-            .ok_or_else(|| "Cannot determine embedding dimension".to_string())?,
-    };
-
-    if cancel_flag.load(Ordering::Relaxed) { return Err("Job cancelled".to_string()); }
-
     // Step 2: Chunking & embedding
     update_progress(app_handle, db, job_id, 1, total_steps, Some("Chunking & embedding document...".to_string())).await;
     let lib_path = library_path.read().await;
-    let lance_path = lib_path.join(".local.nosync").join("rag_vectors");
-    let store = crate::rag::store::VectorStore::new(&lance_path, dimension).await?;
+    let lance_path = embeddings::index_path(&lib_path);
+    let store = crate::rag::store::VectorStore::new(&lance_path, embeddings::DIMENSION).await?;
 
     if cancel_flag.load(Ordering::Relaxed) { return Err("Job cancelled".to_string()); }
 
     let count = crate::rag::indexer::index_entry(
-        db, &store, &embed_config, payload.entry_id, &lib_path,
+        db, &store, payload.entry_id, &lib_path,
     ).await?;
 
     if cancel_flag.load(Ordering::Relaxed) { return Err("Job cancelled".to_string()); }
@@ -1342,20 +1324,14 @@ async fn execute_rag_cleanup_vectors(
 
     if !att_ids.is_empty() {
         let lib_path = library_path.read().await;
-        let lance_path = lib_path.join(".local.nosync").join("rag_vectors");
+        let lance_path = embeddings::index_path(&lib_path);
 
-        // Try to resolve embedding dimension to open the store
-        if let Ok(embed_config) = crate::rag::embeddings::resolve_embedding_config(db).await {
-            let dimension = crate::rag::embeddings::probe_dimension(&embed_config).await
-                .or_else(|_| crate::rag::embeddings::known_dimension(&embed_config.provider_type, &embed_config.model)
-                    .ok_or_else(|| "Unknown dimension".to_string()));
-
-            if let Ok(dim) = dimension
-                && let Ok(store) = crate::rag::store::VectorStore::new(&lance_path, dim).await {
-                    for att_id in &att_ids {
-                        let _ = store.delete_document(&att_id.to_string()).await;
-                    }
-                }
+        if lance_path.is_dir()
+            && let Ok(store) = crate::rag::store::VectorStore::new(&lance_path, embeddings::DIMENSION).await
+        {
+            for att_id in &att_ids {
+                let _ = store.delete_document(&att_id.to_string()).await;
+            }
         }
     }
 

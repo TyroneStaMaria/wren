@@ -29,11 +29,22 @@ export function CollectionsSection({ collectionsOpen, onCollectionsOpenChange }:
     clearSelection,
   } = useLibraryStore();
   const { setActiveFilter } = useUIStore();
-  const { tabs, updateTab, setActiveTab } = useTabStore();
+  const { tabs, updateTab, setActiveTab, openTab } = useTabStore();
 
   const actions = useCollectionActions();
 
   const handleCollectionSelect = (collectionId: number, collectionName: string) => {
+    setActiveCollection(collectionId);
+    setActiveFilter('all');
+    clearSelection();
+    openTab({
+      type: 'collection',
+      title: collectionName,
+      data: { collectionId },
+    });
+  };
+
+  const handleFilterInLibrary = (collectionId: number, collectionName: string) => {
     setActiveCollection(collectionId);
     setActiveFilter('all');
     clearSelection();
@@ -79,6 +90,7 @@ export function CollectionsSection({ collectionsOpen, onCollectionsOpenChange }:
               collection={collection}
               active={activeCollectionId === collection.id}
               onSelect={handleCollectionSelect}
+              onFilterInLibrary={handleFilterInLibrary}
               onStartRename={actions.handleStartRenameCollection}
               onDelete={actions.handleDeleteCollection}
               onExportCslJson={actions.handleExportCollectionCslJson}

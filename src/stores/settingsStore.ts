@@ -21,29 +21,17 @@ interface SettingsState {
   // File Handling
   autoRenameFiles: boolean;
 
-  // Embedding
-  embeddingModel: string;
-  embeddingSource: "local" | "cloud";
-  cloudEmbeddingModel: string;
-
   // OCR Settings
   enableOcr: boolean;
   forceOcr: boolean;
 
   // LLM Settings
-  llmProvider: string;
-  llmApiKey: string; // active key for current provider (derived from llmApiKeys)
-  llmApiKeys: Record<string, string>; // per-provider API keys
-  llmModel: string;
-  llmBaseUrl: string;
+  chatgptModel: string;
   llmAutoParseOnImport: boolean;
   aiAutoMetadata: boolean;
-  llmTokenBudget: number;
-  llmContextWindow: number; // 0 = auto-detect from provider defaults
 
   // RAG (Document Search)
   ragAutoIndex: boolean;
-  rerankerModel: string;
 
   // Code Editor
   showCodeLineNumbers: boolean;
@@ -57,33 +45,15 @@ interface SettingsState {
   setShowCodeLineNumbers: (show: boolean) => void;
   setLibraryPath: (path: string) => void;
   setAutoRenameFiles: (enabled: boolean) => void;
-  setEmbeddingModel: (model: string) => void;
-  setEmbeddingSource: (source: "local" | "cloud") => void;
-  setCloudEmbeddingModel: (model: string) => void;
   setEnableOcr: (enabled: boolean) => void;
   setForceOcr: (enabled: boolean) => void;
-  setLlmProvider: (provider: string) => void;
-  setLlmApiKey: (key: string) => void;
-  setLlmModel: (model: string) => void;
-  setLlmBaseUrl: (url: string) => void;
+  setChatgptModel: (model: string) => Promise<void>;
   setLlmAutoParseOnImport: (enabled: boolean) => void;
   setAiAutoMetadata: (enabled: boolean) => void;
-  setLlmTokenBudget: (budget: number) => void;
-  setLlmContextWindow: (size: number) => void;
   setRagAutoIndex: (enabled: boolean) => void;
-  setRerankerModel: (model: string) => void;
   setShowWelcomeOnStartup: (show: boolean) => void;
   loadFromBackend: () => Promise<void>;
 }
-
-export const LLM_PROVIDER_DEFAULTS: Record<string, { baseUrl: string; defaultModel: string; requiresApiKey: boolean }> = {
-  openai: { baseUrl: "https://api.openai.com/v1", defaultModel: "gpt-4o-mini", requiresApiKey: true },
-  anthropic: { baseUrl: "https://api.anthropic.com/v1", defaultModel: "claude-sonnet-4-20250514", requiresApiKey: true },
-  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta", defaultModel: "gemini-2.0-flash", requiresApiKey: true },
-  ollama: { baseUrl: "http://localhost:11434", defaultModel: "llama3.2", requiresApiKey: false },
-  ollama_cloud: { baseUrl: "https://ollama.com", defaultModel: "", requiresApiKey: true },
-  omlx: { baseUrl: "http://localhost:1234/v1", defaultModel: "", requiresApiKey: true },
-};
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
@@ -92,22 +62,12 @@ export const useSettingsStore = create<SettingsState>()(
       codeTheme: { light: "github-light", dark: "github-dark" },
       libraryPath: "~/.wren",
       autoRenameFiles: true,
-      embeddingModel: "all-MiniLM-L6-v2",
-      embeddingSource: "local",
-      cloudEmbeddingModel: "text-embedding-3-small",
       enableOcr: true,
       forceOcr: false,
-      llmProvider: "openai",
-      llmApiKey: "",
-      llmApiKeys: {},
-      llmModel: "gpt-4o-mini",
-      llmBaseUrl: "https://api.openai.com/v1",
+      chatgptModel: "",
       llmAutoParseOnImport: false,
       aiAutoMetadata: false,
-      llmTokenBudget: 200000,
-      llmContextWindow: 0,
-      ragAutoIndex: true,
-      rerankerModel: "",
+      ragAutoIndex: false,
       showCodeLineNumbers: false,
       showWelcomeOnStartup: false,
 
@@ -123,39 +83,6 @@ export const useSettingsStore = create<SettingsState>()(
         } catch (err) {
           console.error("Failed to update auto_rename_files setting:", err);
           set({ autoRenameFiles: prev });
-          toast.error("Failed to update setting");
-        }
-      },
-      setEmbeddingModel: async (model) => {
-        const prev = get().embeddingModel;
-        set({ embeddingModel: model });
-        try {
-          await updateSetting("embedding_model", model);
-        } catch (err) {
-          console.error("Failed to update embedding_model setting:", err);
-          set({ embeddingModel: prev });
-          toast.error("Failed to update setting");
-        }
-      },
-      setEmbeddingSource: async (source) => {
-        const prev = get().embeddingSource;
-        set({ embeddingSource: source });
-        try {
-          await updateSetting("embedding_source", source);
-        } catch (err) {
-          console.error("Failed to update embedding_source setting:", err);
-          set({ embeddingSource: prev });
-          toast.error("Failed to update setting");
-        }
-      },
-      setCloudEmbeddingModel: async (model) => {
-        const prev = get().cloudEmbeddingModel;
-        set({ cloudEmbeddingModel: model });
-        try {
-          await updateSetting("cloud_embedding_model", model);
-        } catch (err) {
-          console.error("Failed to update cloud_embedding_model setting:", err);
-          set({ cloudEmbeddingModel: prev });
           toast.error("Failed to update setting");
         }
       },
@@ -181,65 +108,9 @@ export const useSettingsStore = create<SettingsState>()(
           toast.error("Failed to update setting");
         }
       },
-      setLlmProvider: async (provider) => {
-        const prev = get().llmProvider;
-        const defaults = LLM_PROVIDER_DEFAULTS[provider] ?? LLM_PROVIDER_DEFAULTS.openai;
-        const keys = get().llmApiKeys;
-        set({
-          llmProvider: provider,
-          llmApiKey: keys[provider] || "",
-          llmBaseUrl: defaults.baseUrl,
-          llmModel: defaults.defaultModel,
-        });
-        try {
-          await Promise.all([
-            updateSetting("llm_provider", provider),
-            updateSetting("llm_base_url", defaults.baseUrl),
-            updateSetting("llm_model", defaults.defaultModel),
-          ]);
-        } catch (err) {
-          console.error("Failed to update llm_provider setting:", err);
-          set({ llmProvider: prev });
-          toast.error("Failed to update setting");
-        }
-      },
-      setLlmApiKey: async (key) => {
-        const prev = get().llmApiKey;
-        const provider = get().llmProvider;
-        set({
-          llmApiKey: key,
-          llmApiKeys: { ...get().llmApiKeys, [provider]: key },
-        });
-        try {
-          // Save as per-provider key in backend
-          await updateSetting(`llm_api_key_${provider}`, key);
-        } catch (err) {
-          console.error("Failed to update llm_api_key setting:", err);
-          set({ llmApiKey: prev });
-          toast.error("Failed to update setting");
-        }
-      },
-      setLlmModel: async (model) => {
-        const prev = get().llmModel;
-        set({ llmModel: model });
-        try {
-          await updateSetting("llm_model", model);
-        } catch (err) {
-          console.error("Failed to update llm_model setting:", err);
-          set({ llmModel: prev });
-          toast.error("Failed to update setting");
-        }
-      },
-      setLlmBaseUrl: async (url) => {
-        const prev = get().llmBaseUrl;
-        set({ llmBaseUrl: url });
-        try {
-          await updateSetting("llm_base_url", url);
-        } catch (err) {
-          console.error("Failed to update llm_base_url setting:", err);
-          set({ llmBaseUrl: prev });
-          toast.error("Failed to update setting");
-        }
+      setChatgptModel: async (model) => {
+        await updateSetting("chatgpt_model", model);
+        set({ chatgptModel: model });
       },
       setLlmAutoParseOnImport: async (enabled) => {
         const prev = get().llmAutoParseOnImport;
@@ -253,28 +124,10 @@ export const useSettingsStore = create<SettingsState>()(
         }
       },
       setAiAutoMetadata: async (enabled) => {
-        set({ aiAutoMetadata: enabled });
-        await updateSetting("ai_auto_metadata", enabled ? "true" : "false").catch(() => {});
-      },
-      setLlmTokenBudget: async (budget) => {
-        const prev = get().llmTokenBudget;
-        set({ llmTokenBudget: budget });
         try {
-          await updateSetting("llm_token_budget", String(budget));
-        } catch (err) {
-          console.error("Failed to update llm_token_budget setting:", err);
-          set({ llmTokenBudget: prev });
-          toast.error("Failed to update setting");
-        }
-      },
-      setLlmContextWindow: async (size) => {
-        const prev = get().llmContextWindow;
-        set({ llmContextWindow: size });
-        try {
-          await updateSetting("llm_context_window", String(size));
-        } catch (err) {
-          console.error("Failed to update llm_context_window setting:", err);
-          set({ llmContextWindow: prev });
+          await updateSetting("ai_auto_metadata", enabled ? "true" : "false");
+          set({ aiAutoMetadata: enabled });
+        } catch {
           toast.error("Failed to update setting");
         }
       },
@@ -289,18 +142,6 @@ export const useSettingsStore = create<SettingsState>()(
           toast.error("Failed to update setting");
         }
       },
-      setRerankerModel: async (model) => {
-        const prev = get().rerankerModel;
-        set({ rerankerModel: model });
-        try {
-          await updateSetting("reranker_provider", model ? "omlx" : "");
-          await updateSetting("reranker_model", model);
-        } catch (err) {
-          console.error("Failed to update reranker_model setting:", err);
-          set({ rerankerModel: prev });
-          toast.error("Failed to update setting");
-        }
-      },
       setShowWelcomeOnStartup: (show) => set({ showWelcomeOnStartup: show }),
       loadFromBackend: async () => {
         try {
@@ -311,14 +152,6 @@ export const useSettingsStore = create<SettingsState>()(
           if (autoRename !== undefined) {
             set({ autoRenameFiles: autoRename === "true" });
           }
-          const embeddingModel = settingsMap.get("embedding_model");
-          if (embeddingModel !== undefined) set({ embeddingModel });
-          const embeddingSource = settingsMap.get("embedding_source");
-          if (embeddingSource !== undefined && (embeddingSource === "local" || embeddingSource === "cloud")) {
-            set({ embeddingSource });
-          }
-          const cloudEmbeddingModel = settingsMap.get("cloud_embedding_model");
-          if (cloudEmbeddingModel !== undefined) set({ cloudEmbeddingModel });
           const enableOcr = settingsMap.get("enable_ocr");
           if (enableOcr !== undefined) {
             set({ enableOcr: enableOcr === "true" });
@@ -327,47 +160,15 @@ export const useSettingsStore = create<SettingsState>()(
           if (forceOcr !== undefined) {
             set({ forceOcr: forceOcr === "true" });
           }
-          // LLM settings
-          const llmProviderVal = settingsMap.get("llm_provider");
-          let resolvedProvider = get().llmProvider;
-          if (llmProviderVal !== undefined) {
-            // Migrate legacy "lmstudio" → "omlx" (persist to backend so Rust sees it too)
-            if (llmProviderVal === "lmstudio") {
-              resolvedProvider = "omlx";
-              set({ llmProvider: "omlx" });
-              // Persist migration to backend DB
-              updateSetting("llm_provider", "omlx").catch(() => {});
-            } else {
-              resolvedProvider = llmProviderVal;
-              set({ llmProvider: llmProviderVal });
-            }
-          }
-
-          // Load per-provider API keys
-          const providerNames = ["openai", "anthropic", "gemini", "ollama", "ollama_cloud", "omlx"];
-          const keys: Record<string, string> = { ...get().llmApiKeys };
-          for (const p of providerNames) {
-            const k = settingsMap.get(`llm_api_key_${p}`);
-            if (k !== undefined) keys[p] = k;
-          }
-          set({ llmApiKeys: keys, llmApiKey: keys[resolvedProvider] || "" });
-
-          const llmModel = settingsMap.get("llm_model");
-          if (llmModel !== undefined) set({ llmModel });
-          const llmBaseUrl = settingsMap.get("llm_base_url");
-          if (llmBaseUrl !== undefined) set({ llmBaseUrl });
-          const llmAutoParse = settingsMap.get("llm_auto_parse");
-          if (llmAutoParse !== undefined) set({ llmAutoParseOnImport: llmAutoParse === "true" });
-          const llmTokenBudget = settingsMap.get("llm_token_budget");
-          if (llmTokenBudget !== undefined) set({ llmTokenBudget: parseInt(llmTokenBudget, 10) || 200000 });
-          const llmContextWindow = settingsMap.get("llm_context_window");
-          if (llmContextWindow !== undefined) set({ llmContextWindow: parseInt(llmContextWindow, 10) || 0 });
+          set({
+            chatgptModel: settingsMap.get("chatgpt_model") ?? "",
+            llmAutoParseOnImport: settingsMap.get("llm_auto_parse") === "true",
+          });
           const aiAutoMeta = settingsMap.get("ai_auto_metadata");
           if (aiAutoMeta !== undefined) set({ aiAutoMetadata: aiAutoMeta === "true" });
           const ragAutoIndex = settingsMap.get("rag_auto_index");
           if (ragAutoIndex !== undefined) set({ ragAutoIndex: ragAutoIndex !== "false" });
-          const rerankerModel = settingsMap.get("reranker_model");
-          if (rerankerModel !== undefined) set({ rerankerModel });
+
         } catch (err) {
           console.error("Failed to load settings from backend:", err);
         }
@@ -375,6 +176,29 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: "wren-settings",
+      version: 1,
+      migrate: (state) => {
+        if (state === null || typeof state !== "object") return {};
+        return {
+          ...("theme" in state && (state.theme === "system" || state.theme === "light" || state.theme === "dark")
+            ? { theme: state.theme }
+            : {}),
+          ...("codeTheme" in state && state.codeTheme !== null && typeof state.codeTheme === "object"
+            && "light" in state.codeTheme && typeof state.codeTheme.light === "string"
+            && "dark" in state.codeTheme && typeof state.codeTheme.dark === "string"
+            ? { codeTheme: { light: state.codeTheme.light, dark: state.codeTheme.dark } }
+            : {}),
+          ...("showCodeLineNumbers" in state && typeof state.showCodeLineNumbers === "boolean"
+            ? { showCodeLineNumbers: state.showCodeLineNumbers }
+            : {}),
+          ...("showWelcomeOnStartup" in state && typeof state.showWelcomeOnStartup === "boolean"
+            ? { showWelcomeOnStartup: state.showWelcomeOnStartup }
+            : {}),
+        };
+      },
+      partialize: ({ theme, codeTheme, showCodeLineNumbers, showWelcomeOnStartup }) => ({
+        theme, codeTheme, showCodeLineNumbers, showWelcomeOnStartup,
+      }),
     }
   )
 );

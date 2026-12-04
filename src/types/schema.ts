@@ -241,6 +241,10 @@ export interface Tag {
   isImported: boolean;
 }
 
+export type ProjectStatus = 'active' | 'writing' | 'archived';
+
+export type ProjectArtifactKind = 'draft' | 'rough_note' | 'protocol' | 'file';
+
 export interface Collection {
   id: number;
   key: string;
@@ -250,6 +254,105 @@ export interface Collection {
   icon?: string;
   parentId?: number;
   itemCount: number;
+  status?: ProjectStatus;
+  isProject?: boolean;
+  matrixTableKey?: string | null;
+}
+
+export interface ProjectInfo {
+  id: number;
+  key: string;
+  name: string;
+  description?: string | null;
+  color?: string | null;
+  icon?: string | null;
+  status: ProjectStatus;
+  isProject: boolean;
+  matrixTableKey?: string | null;
+  itemCount: number;
+}
+
+export interface ProjectQuestion {
+  id: number;
+  collectionId: number;
+  code: string;
+  text: string;
+  notes?: string | null;
+  sortOrder: number;
+  createdAt: string;
+  paperCount: number;
+  noteCount: number;
+  highlightCount: number;
+}
+
+export interface ProjectArtifact {
+  id: number;
+  collectionId: number;
+  kind: ProjectArtifactKind;
+  title: string;
+  contentMd?: string | null;
+  linkedFilePath?: string | null;
+  includeInAiContext: boolean;
+  updatedAt: string;
+  fileExists?: boolean | null;
+}
+
+export interface EntryQuestionLink {
+  entryId: number;
+  questionId: number;
+  relevanceNote?: string | null;
+}
+
+export interface EntryQuestionLinkDetail {
+  entryId: number;
+  questionId: number;
+  collectionId: number;
+  code: string;
+  text: string;
+  relevanceNote?: string | null;
+}
+
+export interface ProjectWorkspaceData {
+  project: ProjectInfo;
+  questions: ProjectQuestion[];
+  artifacts: ProjectArtifact[];
+  questionLinks: EntryQuestionLink[];
+}
+
+export interface LinkedArtifactFileContent {
+  path: string;
+  fileName: string;
+  exists: boolean;
+  isBinary: boolean;
+  fileSize?: number | null;
+  content?: string | null;
+  extension?: string | null;
+  contentHash: string | null;
+}
+
+export type WriteLinkedArtifactFileResult =
+  | { kind: "saved"; contentHash: string }
+  | { kind: "conflict" };
+
+export interface ProjectBibtexExport {
+  bibtex: string;
+  entryCount: number;
+  citedCitekeys: string[];
+}
+
+export interface ProjectHighlightItem {
+  annotationId: number;
+  annotationKey: string;
+  attachmentId: number;
+  attachmentKey: string;
+  entryId: number;
+  entryKey: string;
+  entryTitle: string;
+  citekey?: string | null;
+  pageNumber: number;
+  content?: string | null;
+  comment?: string | null;
+  color: string;
 }
 
 export interface CreateCollectionInput {

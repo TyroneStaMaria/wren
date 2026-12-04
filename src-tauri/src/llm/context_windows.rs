@@ -32,20 +32,9 @@ impl ModelContext {
     }
 }
 
-/// Returns the default context window for known providers/models.
-///
-/// Unknown models default to a conservative 8K context.
-pub fn default_context(provider: &str, model: &str) -> ModelContext {
-    let context_window = match provider.to_lowercase().as_str() {
-        "openai" => openai_context(model),
-        "anthropic" => anthropic_context(model),
-        "gemini" | "google" => gemini_context(model),
-        "ollama" => ollama_context(model),
-        "omlx" | "lmstudio" => omlx_context(model),
-        "builtin" => 4_096,
-        _ => 8_192, // conservative default for unknown providers
-    };
-    ModelContext::new(context_window)
+/// Returns the default context window for a ChatGPT model.
+pub fn default_context(model: &str) -> ModelContext {
+    ModelContext::new(chatgpt_context_window(model))
 }
 
 /// Build a ModelContext from a user-specified context window override.
@@ -53,7 +42,7 @@ pub fn from_override(context_window: usize) -> ModelContext {
     ModelContext::new(context_window)
 }
 
-fn openai_context(model: &str) -> usize {
+fn chatgpt_context_window(model: &str) -> usize {
     let m = model.to_lowercase();
     if m.contains("gpt-4o") || m.contains("gpt-4.1") || m.contains("chatgpt-4o") || m.contains("gpt-4-turbo") {
         128_000
@@ -68,62 +57,17 @@ fn openai_context(model: &str) -> usize {
     }
 }
 
-fn anthropic_context(model: &str) -> usize {
-    let m = model.to_lowercase();
-    if m.contains("claude-3") || m.contains("claude-4") {
-        200_000
-    } else {
-        100_000 // older Claude models
-    }
-}
-
-fn gemini_context(model: &str) -> usize {
-    let m = model.to_lowercase();
-    if m.contains("1.5") || m.contains("2.0") || m.contains("2.5") {
-        1_000_000
-    } else {
-        32_000
-    }
-}
-
-fn ollama_context(_model: &str) -> usize {
-    // Conservative default – most local models have 4K-8K context.
-    // Users should override this in settings if their model supports more.
-    8_192
-}
-
-fn omlx_context(_model: &str) -> usize {
-    // oMLX models typically have large context windows (32K-128K+).
-    // Users explicitly load models in oMLX and can configure context there.
-    // Default to 32K which is safe for most modern models.
-    32_768
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_openai_defaults() {
-        let ctx = default_context("openai", "gpt-4o-mini");
+    fn test_chatgpt_defaults() {
+        let ctx = default_context("gpt-4o-mini");
         assert_eq!(ctx.context_window, 128_000);
         // (128000 - 2000) * 0.6 = 75600
         assert_eq!(ctx.effective_chunk_tokens, 75_600);
         assert_eq!(ctx.effective_chunk_chars, 302_400);
-    }
-
-    #[test]
-    fn test_ollama_defaults() {
-        let ctx = default_context("ollama", "llama3");
-        assert_eq!(ctx.context_window, 8_192);
-        // (8192 - 2000) * 0.6 = 3715
-        assert_eq!(ctx.effective_chunk_tokens, 3_715);
-    }
-
-    #[test]
-    fn test_unknown_provider() {
-        let ctx = default_context("foo", "bar");
-        assert_eq!(ctx.context_window, 8_192);
     }
 
     #[test]

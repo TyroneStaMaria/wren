@@ -1,3 +1,4 @@
+import { Facet } from "@codemirror/state";
 import { getReadingQuestions } from "./readingQuestions";
 import {
   ViewPlugin,
@@ -6,6 +7,10 @@ import {
 } from "@codemirror/view";
 import { createInlineTable } from "@/services/tauri/commands";
 import "./slashCommands.css";
+
+export const projectWikiCompletion = Facet.define<boolean, boolean>({
+  combine: (values) => values.some(Boolean),
+});
 
 // =====================================================
 // Types
@@ -381,7 +386,7 @@ class SlashCommandPluginClass {
     } else if (update.docChanged) {
       if (lineText === "/" || /^\s*\/$/.test(lineText)) {
         this.activate(update.view, cursor - 1);
-      } else if (update.view.hasFocus && lineText.endsWith("[[")) {
+      } else if (!state.facet(projectWikiCompletion) && update.view.hasFocus && lineText.endsWith("[[")) {
         const view = update.view;
         queueMicrotask(() => {
           if (!view.hasFocus || view.state.selection.main.head !== cursor ||

@@ -322,8 +322,8 @@ export function EntryTab({
   const handleAskCompanion = useCallback((payload: PdfPassageActionPayload) => {
     setWorkbenchOpen(true);
     setActiveWorkbenchTab("companion");
-    setPendingPassage({ ...payload, requestId: Date.now() });
-  }, []);
+    setPendingPassage({ ...payload, attachmentId: targetAttachment?.id, requestId: Date.now() });
+  }, [targetAttachment?.id]);
 
   const handlePassageConsumed = useCallback((requestId: number) => {
     setPendingPassage((prev) => (prev?.requestId === requestId ? null : prev));
@@ -396,6 +396,8 @@ export function EntryTab({
           key={targetAttachment.id}
           filePath={targetAttachment.filePath}
           attachmentId={String(targetAttachment.id)}
+          entryId={entry.id}
+          activeCollectionId={entry.collections?.[0] ?? null}
           entryKey={entry.key}
           attachmentKey={targetAttachment.key}
           infoPaneOpen={workbenchOpen}

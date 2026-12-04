@@ -12,6 +12,8 @@ export interface PdfPassageActionPayload {
   text: string;
   page: number;
   annotationKey?: string;
+  imageUrl?: string;
+  attachmentId?: number;
 }
 
 interface SelectionActionPillProps {
@@ -245,7 +247,7 @@ export function SelectionActionPill({
           size="sm"
           className="h-6 rounded-full px-2 text-xs font-normal"
           onClick={handleAsk}
-          title="Send passage to Companion"
+          title="Attach passage to Companion"
         >
           <MessageCircle className="mr-1 h-3.5 w-3.5" />
           Ask Companion

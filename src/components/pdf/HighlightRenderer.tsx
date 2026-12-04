@@ -10,6 +10,7 @@ import {
   type Tip,
 } from "@/components/pdf/pdfjs";
 
+import { toast } from "@/stores/toastStore";
 import { HighlightPopup } from "./HighlightPopup";
 import type { PdfPassageActionPayload } from "./SelectionActionPill";
 import {
@@ -177,6 +178,38 @@ export function HighlightRenderer({
   const passageText = (highlight.selectedText || highlight.content?.text || "").trim();
   const pageNumber = highlight.position.boundingRect.pageNumber;
 
+  const askCompanion = onAskCompanion && (
+    (highlight.type === "text" && passageText) || highlight.type === "area"
+  ) ? async () => {
+    if (highlight.type === "text") {
+      onAskCompanion({ text: passageText, page: pageNumber, annotationKey: highlight.dbKey });
+      return;
+    }
+    try {
+      const capture = highlight.content?.image || screenshot(highlight.position.boundingRect);
+      const image = new Image();
+      image.src = capture;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 1100 / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas unavailable");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      onAskCompanion({
+        text: "",
+        page: pageNumber,
+        annotationKey: highlight.dbKey,
+        imageUrl: canvas.toDataURL("image/jpeg", 0.78),
+      });
+    } catch {
+      toast.error("Could not capture the selected figure.");
+    }
+  } : undefined;
+
   const SHAPE_COLORS = [
     { name: "Black", value: "#000000" },
     { name: "Red", value: "#EF4444" },
@@ -223,16 +256,7 @@ export function HighlightRenderer({
                 })
             : undefined
         }
-        onAskCompanion={
-          highlight.type === "text" && passageText && onAskCompanion
-            ? () =>
-                onAskCompanion({
-                  text: passageText,
-                  page: pageNumber,
-                  annotationKey: highlight.dbKey,
-                })
-            : undefined
-        }
+        onAskCompanion={askCompanion ? () => void askCompanion() : undefined}
         onDelete={() => onDelete(highlight.id)}
       />
     ) : null,

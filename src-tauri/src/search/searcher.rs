@@ -159,7 +159,7 @@ fn truncate_text(text: &str, max_len: usize) -> String {
         return text.to_string();
     }
 
-    let truncated = &text[..max_len];
+    let truncated = &text[..text.floor_char_boundary(max_len)];
     if let Some(last_space) = truncated.rfind(' ') {
         format!("{}...", &truncated[..last_space])
     } else {

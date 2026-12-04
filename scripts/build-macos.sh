@@ -24,15 +24,20 @@ if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
 fi
 
 echo "▶︎  Building app…"
-pnpm tauri build "$@"
+build_log="$(mktemp)"
+trap 'rm -f "$build_log"' EXIT
+NO_COLOR=1 pnpm tauri build "$@" 2>&1 | tee "$build_log"
 
 # Tauri is configured to bundle only the .app — its create-dmg AppleScript breaks
-# on recent macOS ("statusbar visible … -10006"). Find the freshly built app;
-# with `--target <triple>` it lands under src-tauri/target/<triple>/release/….
-app="$(find src-tauri/target -type d -name 'Wren.app' -path '*/bundle/macos/*' -print0 2>/dev/null \
-        | xargs -0 ls -dt 2>/dev/null | head -1 || true)"
-if [[ -z "$app" || ! -d "$app" ]]; then
-  echo "❌ No .app was produced."
+# on recent macOS ("statusbar visible … -10006"). Use the completed bundle
+# reported by this build, which includes the selected target and profile.
+app="$(awk '
+  /Finished [0-9]+ bundles? at:$/ { bundles = 1; next }
+  bundles && /^        .*\/bundle\/macos\/Wren\.app$/ { print substr($0, 9) }
+  !/^        / { bundles = 0 }
+' "$build_log")"
+if [[ -z "$app" || "$app" == *$'\n'* || ! -d "$app" ]]; then
+  echo "❌ This build did not report one macOS Wren.app bundle." >&2
   exit 1
 fi
 echo "✓  Built: $app"

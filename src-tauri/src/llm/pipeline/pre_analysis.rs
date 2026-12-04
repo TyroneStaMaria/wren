@@ -128,7 +128,7 @@ mod tests {
     #[test]
     fn test_small_doc_no_chunking() {
         let text = "a ".repeat(2000); // 4000 chars ≈ 1000 tokens
-        let ctx = context_windows::default_context("openai", "gpt-4o-mini");
+        let ctx = context_windows::default_context("gpt-4o-mini");
         let result = analyze(&text, &ctx);
 
         assert!(!result.should_skip);
@@ -139,17 +139,17 @@ mod tests {
     #[test]
     fn test_tiny_doc_skip() {
         let text = "Hello world.";
-        let ctx = context_windows::default_context("openai", "gpt-4o-mini");
+        let ctx = context_windows::default_context("gpt-4o-mini");
         let result = analyze(text, &ctx);
 
         assert!(result.should_skip);
     }
 
     #[test]
-    fn test_large_doc_needs_chunking_ollama() {
-        // ~50K chars ≈ 12.5K tokens, exceeds Ollama's 3.7K effective chunk
+    fn test_large_doc_needs_chunking_with_a_small_context_window() {
+        // About 12.5K tokens, which exceeds the effective chunk size.
         let text = "word ".repeat(10_000);
-        let ctx = context_windows::default_context("ollama", "llama3");
+        let ctx = context_windows::from_override(8_192);
         let result = analyze(&text, &ctx);
 
         assert!(result.discovery_needs_chunking);
@@ -159,7 +159,7 @@ mod tests {
     #[test]
     fn test_first_n_chars() {
         let text = "x".repeat(5000);
-        let ctx = context_windows::default_context("openai", "gpt-4o");
+        let ctx = context_windows::default_context("gpt-4o");
         let result = analyze(&text, &ctx);
 
         assert_eq!(result.first_n_chars.len(), 2000);

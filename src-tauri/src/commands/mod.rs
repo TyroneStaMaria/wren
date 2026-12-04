@@ -11,6 +11,7 @@ pub mod export;
 pub mod import;
 pub mod inline_tables;
 pub mod llm;
+pub(crate) mod chatgpt;
 pub mod metadata_ai;
 pub mod rag;
 pub mod saved_searches;
@@ -21,3 +22,7 @@ pub mod tags;
 pub mod citations;
 pub mod identifier;
 pub mod reading;
+pub mod references;
+pub mod projects;
+
+pub(crate) mod companion;
