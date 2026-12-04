@@ -39,7 +39,7 @@ export function EntryCardView({
               onDoubleClick={() => onEntryDoubleClick(entry.id)}
               className={cn(
                 'flex flex-col p-3 rounded-lg border cursor-pointer transition-all',
-                'hover:border-primary/50 hover:shadow-sm',
+                'hover:border-primary/50 hover:shadow-xs',
                 isSelected && 'border-primary bg-accent',
               )}
             >
@@ -57,7 +57,7 @@ export function EntryCardView({
               {/* Title with inline icon (when no thumbnail) */}
               <div className='flex items-start gap-1.5 mb-1'>
                 {!entry.thumbnailPath && (
-                  <Icon className='h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5' />
+                  <Icon className='h-4 w-4 text-muted-foreground shrink-0 mt-0.5' />
                 )}
                 <h3 className='text-sm font-medium line-clamp-2'>{entry.title}</h3>
               </div>
@@ -101,7 +101,7 @@ export function EntryCardView({
                         title={tag.name}
                       >
                         <span
-                          className='w-2 h-2 rounded-full flex-shrink-0'
+                          className='w-2 h-2 rounded-full shrink-0'
                           style={{ backgroundColor: tag.color || '#6b7280' }}
                         />
                         <span className='truncate'>{tag.name}</span>

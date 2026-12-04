@@ -32,7 +32,7 @@ function RenameCollectionDialog({ props }: { props: CommandsProps }) {
   const { setSubMenu, setCommandPaletteOpen, collections, renameInput, setRenameInput, selectedItemId, setSelectedItemId, handlers } = props;
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => { setSubMenu(null); setCommandPaletteOpen(false); setRenameInput(""); setSelectedItemId(null); }} />
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-xs" onClick={() => { setSubMenu(null); setCommandPaletteOpen(false); setRenameInput(""); setSelectedItemId(null); }} />
       <div className="absolute left-1/2 top-[15%] -translate-x-1/2 w-full max-w-xl px-4">
         <Command className="rounded-xl border border-border/50 shadow-2xl bg-popover/95 backdrop-blur-xl overflow-hidden">
           <div className="flex items-center gap-3 border-b border-border/50 px-4 py-3">
@@ -79,7 +79,7 @@ function RenameTagDialog({ props }: { props: CommandsProps }) {
   const { setSubMenu, setCommandPaletteOpen, tags, renameInput, setRenameInput, selectedItemId, setSelectedItemId, handlers } = props;
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => { setSubMenu(null); setCommandPaletteOpen(false); setRenameInput(""); setSelectedItemId(null); }} />
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-xs" onClick={() => { setSubMenu(null); setCommandPaletteOpen(false); setRenameInput(""); setSelectedItemId(null); }} />
       <div className="absolute left-1/2 top-[15%] -translate-x-1/2 w-full max-w-xl px-4">
         <Command className="rounded-xl border border-border/50 shadow-2xl bg-popover/95 backdrop-blur-xl overflow-hidden">
           <div className="flex items-center gap-3 border-b border-border/50 px-4 py-3">
@@ -130,7 +130,7 @@ function DeleteAttachmentDialog({ props }: { props: CommandsProps }) {
   const { setSubMenu, setCommandPaletteOpen, entryAttachments, setEntryAttachments, handlers } = props;
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => { setSubMenu(null); setCommandPaletteOpen(false); setEntryAttachments([]); }} />
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-xs" onClick={() => { setSubMenu(null); setCommandPaletteOpen(false); setEntryAttachments([]); }} />
       <div className="absolute left-1/2 top-[15%] -translate-x-1/2 w-full max-w-xl px-4">
         <Command className="rounded-xl border border-border/50 shadow-2xl bg-popover/95 backdrop-blur-xl overflow-hidden">
           <div className="flex items-center gap-3 border-b border-border/50 px-4 py-3">
@@ -161,7 +161,7 @@ function ReindexAttachmentDialog({ props }: { props: CommandsProps }) {
   const { setSubMenu, setCommandPaletteOpen, entryAttachments, setEntryAttachments, handlers } = props;
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => { setSubMenu(null); setCommandPaletteOpen(false); setEntryAttachments([]); }} />
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-xs" onClick={() => { setSubMenu(null); setCommandPaletteOpen(false); setEntryAttachments([]); }} />
       <div className="absolute left-1/2 top-[15%] -translate-x-1/2 w-full max-w-xl px-4">
         <Command className="rounded-xl border border-border/50 shadow-2xl bg-popover/95 backdrop-blur-xl overflow-hidden">
           <div className="flex items-center gap-3 border-b border-border/50 px-4 py-3">

@@ -206,7 +206,7 @@ function QuickAction({ icon, title, description, onClick }: QuickActionProps) {
       onClick={onClick}
       className="flex items-center gap-4 p-4 rounded-lg border hover:bg-accent transition-colors text-left group"
     >
-      <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+      <div className="shrink-0 w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
         {icon}
       </div>
       <div className="flex-1 min-w-0">

@@ -233,7 +233,7 @@ export function DataTable<TData>({
   return (
     <div
       ref={containerRef}
-      className="h-full overflow-auto focus:outline-none"
+      className="h-full overflow-auto focus:outline-hidden"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onScroll={handleScroll}
@@ -248,7 +248,7 @@ export function DataTable<TData>({
         </colgroup>
 
         {/* Header */}
-        <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur-sm border-b">
+        <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur-xs border-b">
           <tr>
             {onToggleExpand && <th className="w-8 px-2 h-8" />}
             {columns.map((column) => {
@@ -268,9 +268,9 @@ export function DataTable<TData>({
                     <span className="truncate">{column.header}</span>
                     {isSorted && (
                       sortDirection === "asc" ? (
-                        <ArrowUp className="h-3 w-3 flex-shrink-0" />
+                        <ArrowUp className="h-3 w-3 shrink-0" />
                       ) : (
-                        <ArrowDown className="h-3 w-3 flex-shrink-0" />
+                        <ArrowDown className="h-3 w-3 shrink-0" />
                       )
                     )}
                   </div>

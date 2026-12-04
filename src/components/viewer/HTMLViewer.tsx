@@ -746,7 +746,7 @@ export function HTMLViewer({ filePath, attachmentId, title, infoPaneOpen: infoPa
       <div className="flex flex-1 overflow-hidden">
         {/* Left Panel */}
         {htmlLeftPanelOpen && (
-          <div className="w-[220px] border-r flex flex-col flex-shrink-0">
+          <div className="w-[220px] border-r flex flex-col shrink-0">
             {/* Tab buttons */}
             <div className="flex border-b">
               <button
@@ -992,7 +992,7 @@ export function HTMLViewer({ filePath, attachmentId, title, infoPaneOpen: infoPa
             >
               <div className="text-[10px] text-muted-foreground mb-1">Add note</div>
               <textarea
-                className="w-full h-20 text-xs p-1 border rounded-sm resize-none focus:outline-none"
+                className="w-full h-20 text-xs p-1 border rounded-sm resize-none focus:outline-hidden"
                 value={noteDraft}
                 onChange={(e) => setNoteDraft(e.target.value)}
                 onKeyDown={(e) => {

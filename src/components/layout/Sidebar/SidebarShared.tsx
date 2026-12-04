@@ -56,9 +56,9 @@ export function SidebarItem({
           : 'text-sidebar-foreground/80',
       )}
     >
-      <span className='flex-shrink-0 w-4 h-4'>{icon}</span>
+      <span className='shrink-0 w-4 h-4'>{icon}</span>
       <span className='flex-1 min-w-0 text-left truncate'>{label}</span>
-      {count !== undefined && <span className='flex-shrink-0 text-xs text-muted-foreground'>{count}</span>}
+      {count !== undefined && <span className='shrink-0 text-xs text-muted-foreground'>{count}</span>}
     </button>
   );
 }
@@ -103,12 +103,12 @@ export function CollapsibleSection({
         onClick={() => setIsOpen(!isOpen)}
         className='flex items-center gap-1 flex-1 min-w-0 text-xs font-semibold uppercase text-muted-foreground hover:text-foreground transition-colors select-none'
       >
-        <span className='flex-shrink-0'>
+        <span className='shrink-0'>
           {isOpen ? <ChevronDown className='h-3 w-3' /> : <ChevronRight className='h-3 w-3' />}
         </span>
         <span className='truncate'>{title}</span>
       </button>
-      <div className='flex items-center flex-shrink-0'>
+      <div className='flex items-center shrink-0'>
         {actions}
         {onAdd && (
           <Button

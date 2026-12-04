@@ -226,7 +226,7 @@ export function SlashSearchPanel({
   return (
     <div
       ref={panelRef}
-      className="fixed z-[9999] w-[320px] max-h-[340px] rounded-lg border bg-popover text-popover-foreground shadow-lg overflow-hidden"
+      className="fixed z-9999 w-[320px] max-h-[340px] rounded-lg border bg-popover text-popover-foreground shadow-lg overflow-hidden"
       style={{ top: position.top, left: position.left }}
     >
       <Command shouldFilter={false} className="flex flex-col h-full">
@@ -254,7 +254,7 @@ export function SlashSearchPanel({
           value={query}
           onValueChange={setQuery}
           placeholder={getPlaceholder()}
-          className="w-full px-3 py-2 text-sm bg-transparent border-b outline-none placeholder:text-muted-foreground"
+          className="w-full px-3 py-2 text-sm bg-transparent border-b outline-hidden placeholder:text-muted-foreground"
         />
 
         {/* Results */}
@@ -280,7 +280,7 @@ export function SlashSearchPanel({
                 onSelect={() => handleEntrySelect(entry)}
                 className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer text-sm hover:bg-accent aria-selected:bg-accent"
               >
-                <FileText className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                <FileText className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="truncate">{entry.title}</span>
                   {entry.creatorsDisplay && (
@@ -291,7 +291,7 @@ export function SlashSearchPanel({
                   )}
                 </div>
                 {type === "attachment" && (
-                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 )}
               </Command.Item>
             ))}
@@ -306,7 +306,7 @@ export function SlashSearchPanel({
                 onSelect={() => handleAttachmentSelect(att)}
                 className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer text-sm hover:bg-accent aria-selected:bg-accent"
               >
-                <Paperclip className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                <Paperclip className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="truncate">
                     {att.title || att.attachmentType.toUpperCase()}
@@ -328,7 +328,7 @@ export function SlashSearchPanel({
                 className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer text-sm hover:bg-accent aria-selected:bg-accent"
               >
                 <span
-                  className="w-3 h-3 rounded-full flex-shrink-0 border"
+                  className="w-3 h-3 rounded-full shrink-0 border"
                   style={{
                     backgroundColor: tag.color || "hsl(var(--muted))",
                     borderColor: tag.color || "hsl(var(--border))",
@@ -350,7 +350,7 @@ export function SlashSearchPanel({
                 onSelect={() => handleCollectionSelect(col)}
                 className="flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer text-sm hover:bg-accent aria-selected:bg-accent"
               >
-                <Folder className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                <Folder className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 <span className="truncate flex-1">{col.name}</span>
                 <span className="text-xs text-muted-foreground">
                   {col.itemCount}

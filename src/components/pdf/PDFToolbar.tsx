@@ -131,7 +131,7 @@ export function PDFToolbar({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div ref={toolbarRef} className="flex flex-col border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <div ref={toolbarRef} className="flex flex-col border-b bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/60">
         <div className="flex items-center justify-between px-3 py-1.5 overflow-hidden min-w-0">
           <ZoomControls
             scalePercent={scalePercent}

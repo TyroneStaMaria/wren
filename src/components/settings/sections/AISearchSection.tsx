@@ -306,7 +306,7 @@ export function AISearchSection() {
             <select
               value={llmProvider}
               onChange={(e) => handleProviderChange(e.target.value)}
-              className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+              className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
               {PROVIDER_OPTIONS.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -330,7 +330,7 @@ export function AISearchSection() {
                       setTestResult(null);
                     }}
                     placeholder={API_KEY_PLACEHOLDERS[llmProvider] ?? "API key..."}
-                    className="w-full px-3 py-2 pr-9 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 font-mono"
+                    className="w-full px-3 py-2 pr-9 text-sm border rounded-md bg-background focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 font-mono"
                   />
                   <button
                     type="button"
@@ -396,7 +396,7 @@ export function AISearchSection() {
               value={llmBaseUrl}
               onChange={(e) => setLlmBaseUrl(e.target.value)}
               placeholder={providerConfig.baseUrl}
-              className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 font-mono"
+              className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 font-mono"
             />
             <p className="text-xs text-muted-foreground">
               {isLocal
@@ -425,7 +425,7 @@ export function AISearchSection() {
                 value={llmModel}
                 onChange={(e) => setLlmModel(e.target.value)}
                 onFocus={handleLoadModels}
-                className="flex-1 px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                className="flex-1 px-3 py-2 text-sm border rounded-md bg-background focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
                 {defaultModels.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -479,7 +479,7 @@ export function AISearchSection() {
               <select
                 value={llmContextWindow}
                 onChange={(e) => setLlmContextWindow(parseInt(e.target.value, 10))}
-                className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
                 <option value={0}>Auto (provider default)</option>
                 <option value={4096}>4K tokens</option>
@@ -564,7 +564,7 @@ export function AISearchSection() {
 
         {!isConfigured && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground rounded-md border bg-muted/30 px-3 py-2">
-            <AlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             Configure an AI provider above to enable RAG features.
           </div>
         )}
@@ -585,7 +585,7 @@ export function AISearchSection() {
             <select
               value={cloudEmbeddingModel}
               onChange={(e) => handleCloudEmbeddingModelChange(e.target.value)}
-              className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+              className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
               {llmProvider === "omlx" ? (
                 <>
@@ -625,7 +625,7 @@ export function AISearchSection() {
             <select
               value={rerankerModel}
               onChange={(e) => setRerankerModel(e.target.value)}
-              className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+              className="w-full px-3 py-2 text-sm border rounded-md bg-background focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
             >
               <option value="">None (vector similarity only)</option>
               {models.filter(m => m.modelType === "reranker").map((m) => (

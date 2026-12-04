@@ -70,7 +70,7 @@ function SortableTab({ tab, isDragDisabled, children }: SortableTabProps) {
       style={style}
       {...attributes}
       {...listeners}
-      className={cn("min-w-0 flex-shrink", isDragging && "opacity-50")}
+      className={cn("min-w-0 shrink", isDragging && "opacity-50")}
     >
       {children}
     </div>
@@ -98,11 +98,11 @@ const TabInner = React.forwardRef<
       {...props}
       className={cn(
         "group relative flex items-center gap-2 h-8 px-3 rounded-md cursor-pointer transition-all duration-200",
-        "flex-shrink min-w-0",
+        "shrink min-w-0",
         isPinned ? "max-w-[160px]" : "max-w-[200px]",
         // Library tab: subtle indigo theme
         isLibrary && !isActive && "bg-indigo-50/50 dark:bg-indigo-950/20 text-indigo-900/70 dark:text-indigo-100/70 border border-indigo-200/30 dark:border-indigo-800/20",
-        isLibrary && isActive && "bg-indigo-100/60 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-sm border border-indigo-200/50 dark:border-indigo-700/30",
+        isLibrary && isActive && "bg-indigo-100/60 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs border border-indigo-200/50 dark:border-indigo-700/30",
         // Regular/pinned tab styling
         !isLibrary && isActive && "bg-accent text-foreground",
         !isLibrary && !isActive && "text-muted-foreground hover:text-foreground hover:bg-accent/50",
@@ -111,13 +111,13 @@ const TabInner = React.forwardRef<
     >
       {/* Pin indicator for pinned tabs */}
       {isPinned && !isLibrary && (
-        <Pin className="h-2.5 w-2.5 flex-shrink-0 text-muted-foreground/60 -mr-1" />
+        <Pin className="h-2.5 w-2.5 shrink-0 text-muted-foreground/60 -mr-1" />
       )}
 
       {/* Icon */}
       <span
         className={cn(
-          "flex-shrink-0",
+          "shrink-0",
           isLibrary && isActive ? "text-indigo-600 dark:text-indigo-400" : "",
           !isLibrary && isActive ? "text-primary" : "",
           !isActive ? "text-muted-foreground" : ""
@@ -137,7 +137,7 @@ const TabInner = React.forwardRef<
             onClose();
           }}
           className={cn(
-            "flex-shrink-0 p-0.5 rounded hover:bg-muted transition-opacity ml-1",
+            "shrink-0 p-0.5 rounded hover:bg-muted transition-opacity ml-1",
             "opacity-0 group-hover:opacity-100",
             isActive && "opacity-60 hover:opacity-100"
           )}
@@ -294,7 +294,7 @@ export function TabBar({ pane = "left" }: { pane?: "left" | "right" }) {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
-              className="flex items-center gap-0.5 px-1.5 h-7 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors flex-shrink-0"
+              className="flex items-center gap-0.5 px-1.5 h-7 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors shrink-0"
               title={`${overflowTabs.length} more tab${overflowTabs.length > 1 ? "s" : ""}`}
             >
               {overflowTabs.length}
@@ -308,14 +308,14 @@ export function TabBar({ pane = "left" }: { pane?: "left" | "right" }) {
                 className="flex items-center gap-2"
                 onSelect={() => setActiveTab(tab.id)}
               >
-                <span className="flex-shrink-0">{getTabIcon(tab)}</span>
+                <span className="shrink-0">{getTabIcon(tab)}</span>
                 <span className={cn("truncate flex-1", tab.id === currentActiveId && "font-medium text-primary")}>
                   {tab.title}
                 </span>
                 {!tab.pinned && (
                   <button
                     onClick={(e) => { e.stopPropagation(); closeTab(tab.id); }}
-                    className="flex-shrink-0 p-0.5 rounded-sm hover:bg-foreground/10 opacity-50 hover:opacity-100"
+                    className="shrink-0 p-0.5 rounded-sm hover:bg-foreground/10 opacity-50 hover:opacity-100"
                   >
                     <X className="h-3 w-3" />
                   </button>

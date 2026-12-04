@@ -22,7 +22,7 @@ export function SubMenuShell({ icon, title, onBack, onBackdropClick, children }:
 }) {
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={onBackdropClick} />
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-xs" onClick={onBackdropClick} />
       <div className="absolute left-1/2 top-[15%] -translate-x-1/2 w-full max-w-xl px-4">
         <Command className="rounded-xl border border-border/50 shadow-2xl bg-popover/95 backdrop-blur-xl overflow-hidden">
           <div className="flex items-center gap-3 border-b border-border/50 px-4 py-3">
@@ -75,7 +75,7 @@ export function RenameForm({ placeholder, value, onChange, onCancel, onConfirm }
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full px-3 py-2 text-sm bg-muted rounded-lg outline-none focus:ring-2 focus:ring-primary"
+        className="w-full px-3 py-2 text-sm bg-muted rounded-lg outline-hidden focus:ring-2 focus:ring-primary"
         autoFocus
         onKeyDown={(e) => {
           if (e.key === "Enter" && value.trim()) {

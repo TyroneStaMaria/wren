@@ -284,7 +284,7 @@ export function CollectionManagementDialog({ open, onOpenChange, collections }: 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
-        <DialogHeader className="flex-shrink-0">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Manage Collections</DialogTitle>
           <DialogDescription>
             {collections.length} collection{collections.length !== 1 ? 's' : ''} total
@@ -292,7 +292,7 @@ export function CollectionManagementDialog({ open, onOpenChange, collections }: 
         </DialogHeader>
 
         {/* Search */}
-        <div className="relative flex-shrink-0">
+        <div className="relative shrink-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search collections..."
@@ -303,7 +303,7 @@ export function CollectionManagementDialog({ open, onOpenChange, collections }: 
         </div>
 
         {/* Selection actions */}
-        <div className="flex items-center gap-2 text-sm flex-wrap flex-shrink-0">
+        <div className="flex items-center gap-2 text-sm flex-wrap shrink-0">
           <span className="text-muted-foreground">Select:</span>
           <Button variant="link" size="sm" className="h-auto p-0" onClick={selectAll}>
             All
@@ -585,7 +585,7 @@ export function CollectionManagementDialog({ open, onOpenChange, collections }: 
                       onClick={(e) => e.stopPropagation()}
                     />
                     <FolderOpen
-                      className="h-4 w-4 flex-shrink-0"
+                      className="h-4 w-4 shrink-0"
                       fill={collection.color || 'transparent'}
                       stroke={collection.color || 'currentColor'}
                     />
@@ -604,7 +604,7 @@ export function CollectionManagementDialog({ open, onOpenChange, collections }: 
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between pt-2 border-t flex-shrink-0">
+        <div className="flex items-center justify-between pt-2 border-t shrink-0">
           <div className="flex gap-2">
             <Button
               variant="outline"

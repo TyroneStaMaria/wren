@@ -22,13 +22,13 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
   return (
     <div
       className={cn(
-        "flex items-start gap-3 p-3 pr-8 rounded-lg border shadow-lg backdrop-blur-sm",
+        "flex items-start gap-3 p-3 pr-8 rounded-lg border shadow-lg backdrop-blur-xs",
         "animate-in slide-in-from-top-2 fade-in duration-200",
         "bg-background/95",
         toastStyles[toast.type]
       )}
     >
-      <span className="flex-shrink-0 mt-0.5">{toastIcons[toast.type]}</span>
+      <span className="shrink-0 mt-0.5">{toastIcons[toast.type]}</span>
       <p className="text-sm text-foreground leading-snug">{toast.message}</p>
       <button
         onClick={onDismiss}

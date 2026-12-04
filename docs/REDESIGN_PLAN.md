@@ -18,7 +18,7 @@ Transform Wren from a generic Zotero clone into a **calm, scholarly research not
   - **Light:** `--background: 220 14% 98%`, `--sidebar: 220 14% 96%`, `--foreground: 224 40% 12%`, `--muted-foreground: 220 12% 45%`, `--border: 220 10% 87%`, `--primary: 235 55% 58%`.
   - **Dark:** `--background: 0 0% 25%`, `--sidebar: 0 0% 21%`, `--popover: 0 0% 21%`, `--foreground: 0 0% 93%`, `--muted-foreground: 0 0% 65%`, `--border: 0 0% 35%`, `--primary: 235 55% 65%`.
   - **Use `--primary` with discipline**: Reserve Wren's blue-indigo for active indicators, citation links, and primary actions — remove fake chrome gradients (`.sidebar-gradient`, `.titlebar-gradient`, `.profilebar-gradient`), remove the hardcoded `bg-indigo-100` Library tab box, and stop tinting every Markdown heading purple.
-- Update [tailwind.config.js](../tailwind.config.js) with an editorial 3-font stack:
+- Update the Tailwind CSS 4 `@theme` block in [src/index.css](../src/index.css) with an editorial 3-font stack:
   - `font-serif`: `"Newsreader", "Iowan Old Style", Georgia, serif` (paper titles, reading headings, blockquotes)
   - `font-sans`: `-apple-system, BlinkMacSystemFont, "Inter", sans-serif` (UI chrome & metadata)
   - `font-mono`: `"SF Mono", "JetBrains Mono", ui-monospace, monospace` with `tabular-nums` (years, citekeys, DOIs, page numbers, counts).

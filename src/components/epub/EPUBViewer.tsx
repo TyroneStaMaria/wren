@@ -499,7 +499,7 @@ export function EPUBViewer({ filePath, infoPaneOpen: infoPaneOpenProp, onToggleI
       <div className="flex flex-1 overflow-hidden">
         {/* Left Panel - Chapters only */}
         {epubLeftPanelOpen && (
-          <div className="w-[220px] border-r flex flex-col flex-shrink-0">
+          <div className="w-[220px] border-r flex flex-col shrink-0">
             <div className="flex border-b">
               <div className="flex-1 text-xs py-1.5 font-medium text-foreground border-b-2 border-primary text-center">
                 Chapters

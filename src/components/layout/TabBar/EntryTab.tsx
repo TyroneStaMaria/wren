@@ -264,8 +264,8 @@ export function EntryTab({ entryId, attachmentId, viewMode = "default", initialP
   const direction = isStacked ? "vertical" : "horizontal";
   const infoPanelPercent = isStacked ? 30 : 25;
   const handleClass = isStacked
-    ? "h-[1px] bg-border hover:bg-primary/50 transition-colors"
-    : "w-[1px] bg-border hover:bg-primary/50 transition-colors";
+    ? "h-px bg-border hover:bg-primary/50 transition-colors"
+    : "w-px bg-border hover:bg-primary/50 transition-colors";
 
   return (
     <div className="h-full w-full overflow-hidden">

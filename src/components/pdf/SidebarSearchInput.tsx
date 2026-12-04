@@ -50,7 +50,7 @@ export function SidebarSearchInput({
         className={cn(
           "h-6 w-full pl-5 pr-5 text-xs",
           "border rounded bg-background",
-          "focus:outline-none focus:ring-1 focus:ring-ring",
+          "focus:outline-hidden focus:ring-1 focus:ring-ring",
           "placeholder:text-muted-foreground/60"
         )}
       />

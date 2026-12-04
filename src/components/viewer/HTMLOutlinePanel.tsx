@@ -173,7 +173,7 @@ export function HTMLOutlinePanel({ iframeDoc, onReady }: HTMLOutlinePanelProps) 
                 e.stopPropagation();
                 toggleExpanded(item.id);
               }}
-              className="mt-0.5 flex-shrink-0 cursor-pointer hover:bg-muted rounded"
+              className="mt-0.5 shrink-0 cursor-pointer hover:bg-muted rounded"
             >
               <ChevronRight
                 className={cn(
@@ -183,7 +183,7 @@ export function HTMLOutlinePanel({ iframeDoc, onReady }: HTMLOutlinePanelProps) 
               />
             </span>
           ) : (
-            <span className="w-3 flex-shrink-0" />
+            <span className="w-3 shrink-0" />
           )}
           <span className={cn("flex-1 leading-tight", item.level <= 2 && "font-semibold")}>
             {item.title}

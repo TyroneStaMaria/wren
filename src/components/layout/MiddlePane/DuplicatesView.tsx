@@ -272,7 +272,7 @@ function DuplicateEntryRow({ entry, isSelected, isPrimary, onSelect }: Duplicate
         {/* Selection indicator */}
         <div
           className={cn(
-            'mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0',
+            'mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0',
             isSelected
               ? 'border-primary bg-primary text-primary-foreground'
               : 'border-muted-foreground/30',

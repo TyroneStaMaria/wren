@@ -374,14 +374,14 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 flex-shrink-0"
+            className="h-7 w-7 shrink-0"
             onClick={startEditing}
             title="Edit"
           >
             <Pencil className="h-3.5 w-3.5" />
           </Button>
         ) : (
-          <div className="flex gap-1 flex-shrink-0">
+          <div className="flex gap-1 shrink-0">
             <Button
               variant="ghost"
               size="icon"
@@ -415,7 +415,7 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
           <div className="space-y-2">
             {/* Item Type */}
             <div className="flex items-start">
-              <span className="text-xs text-muted-foreground w-24 flex-shrink-0 pt-1.5">
+              <span className="text-xs text-muted-foreground w-24 shrink-0 pt-1.5">
                 Item Type
               </span>
               <div className="flex-1 min-w-0">
@@ -526,7 +526,7 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7 flex-shrink-0"
+                        className="h-7 w-7 shrink-0"
                         onClick={() => removeCreator(index)}
                       >
                         <Trash2 className="h-3.5 w-3.5 text-destructive" />
@@ -534,10 +534,10 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                     </>
                   ) : (
                     <>
-                      <span className="text-xs text-muted-foreground w-20 flex-shrink-0 pt-0.5 capitalize">
+                      <span className="text-xs text-muted-foreground w-20 shrink-0 pt-0.5 capitalize">
                         {creator.creatorType}
                       </span>
-                      <span className="flex-1 text-sm min-w-0 break-words">
+                      <span className="flex-1 text-sm min-w-0 wrap-break-word">
                         {creator.name ||
                           [creator.firstName, creator.lastName]
                             .filter(Boolean)
@@ -805,7 +805,7 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                     });
                   }}
                 >
-                  <FileText className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                  <FileText className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   <span className="text-sm flex-1 truncate">{bl.sourceEntryTitle}</span>
                 </div>
               ))}
@@ -866,7 +866,7 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                   }
                 }}
               >
-                <ExternalLink className="h-4 w-4 mr-2 flex-shrink-0" />
+                <ExternalLink className="h-4 w-4 mr-2 shrink-0" />
                 <span className="truncate">Open in External App</span>
               </Button>
             </div>
@@ -912,7 +912,7 @@ const MetadataField = React.memo(function MetadataField({
 
   return (
     <div className="flex items-start">
-      <span className="text-xs text-muted-foreground w-24 flex-shrink-0 pt-1.5">
+      <span className="text-xs text-muted-foreground w-24 shrink-0 pt-1.5">
         {label}
       </span>
       <div className="flex-1 min-w-0 flex items-start gap-1">
@@ -938,7 +938,7 @@ const MetadataField = React.memo(function MetadataField({
         {copyable && !isEditing && (
           <button
             onClick={handleCopy}
-            className="p-0.5 rounded hover:bg-muted flex-shrink-0 mt-0.5"
+            className="p-0.5 rounded hover:bg-muted shrink-0 mt-0.5"
             title="Copy to clipboard"
           >
             {copied ? (
@@ -973,9 +973,9 @@ function CopyLinkButton({ label, subtitle, value }: { label: string; subtitle?: 
       className="flex items-center gap-2 w-full px-2 py-1.5 rounded text-left hover:bg-muted/50 transition-colors"
     >
       {copied ? (
-        <Check className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
+        <Check className="h-3.5 w-3.5 text-green-500 shrink-0" />
       ) : (
-        <Link2 className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+        <Link2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
       )}
       <div className="flex-1 min-w-0">
         <span className="text-xs font-medium">{label}</span>
@@ -983,7 +983,7 @@ function CopyLinkButton({ label, subtitle, value }: { label: string; subtitle?: 
           <span className="block text-[10px] text-muted-foreground truncate">{subtitle}</span>
         )}
       </div>
-      <Copy className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+      <Copy className="h-3 w-3 text-muted-foreground shrink-0" />
     </button>
   );
 }

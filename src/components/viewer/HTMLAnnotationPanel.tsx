@@ -293,7 +293,7 @@ export function HTMLAnnotationPanel({
                         >
                           <div className="flex items-start gap-1.5">
                             <span
-                              className="mt-px flex-shrink-0"
+                              className="mt-px shrink-0"
                               style={{ color: annotation.color }}
                             >
                               {getAnnotationIcon(annotation.type)}

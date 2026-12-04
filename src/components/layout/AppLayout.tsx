@@ -248,7 +248,7 @@ export function AppLayout() {
                     <ResizablePanel defaultSize={50} minSize={25}>
                       <TabPane pane="left" />
                     </ResizablePanel>
-                    <ResizableHandle className="w-[1px] bg-border hover:bg-primary/50 transition-colors" />
+                    <ResizableHandle className="w-px bg-border hover:bg-primary/50 transition-colors" />
                     <ResizablePanel defaultSize={50} minSize={25}>
                       <TabPane pane="right" />
                     </ResizablePanel>

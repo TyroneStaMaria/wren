@@ -48,7 +48,7 @@ export function StorageSection() {
               type="text"
               value={libraryPath || actualPath}
               onChange={(e) => setLibraryPath(e.target.value)}
-              className="flex-1 px-3 py-2 text-sm border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+              className="flex-1 px-3 py-2 text-sm border rounded-md bg-background focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
               placeholder="~/.wren"
             />
             <Button variant="outline" size="default" onClick={handleBrowse}>
@@ -58,7 +58,7 @@ export function StorageSection() {
           </div>
           {pathChanged && (
             <div className="flex items-start gap-2 p-3 rounded-md bg-amber-500/10 border border-amber-500/20">
-              <AlertCircle className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />
+              <AlertCircle className="h-4 w-4 text-amber-500 mt-0.5 shrink-0" />
               <p className="text-xs text-amber-600 dark:text-amber-400">
                 Changing the library path requires a restart. Existing files will remain in their current location.
               </p>

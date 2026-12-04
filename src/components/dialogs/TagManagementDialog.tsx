@@ -259,7 +259,7 @@ export function TagManagementDialog({ open, onOpenChange, tags }: TagManagementD
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-lg max-h-[85vh] flex flex-col">
-        <DialogHeader className="flex-shrink-0">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Manage Tags</DialogTitle>
           <DialogDescription>
             {tags.length} tags total: {importedCount} imported, {userCount} user-created
@@ -267,7 +267,7 @@ export function TagManagementDialog({ open, onOpenChange, tags }: TagManagementD
         </DialogHeader>
 
         {/* Search - fixed at top */}
-        <div className="relative flex-shrink-0">
+        <div className="relative shrink-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search tags..."
@@ -278,7 +278,7 @@ export function TagManagementDialog({ open, onOpenChange, tags }: TagManagementD
         </div>
 
         {/* Selection actions - fixed */}
-        <div className="flex items-center gap-2 text-sm flex-wrap flex-shrink-0">
+        <div className="flex items-center gap-2 text-sm flex-wrap shrink-0">
           <span className="text-muted-foreground">Select:</span>
           <Button variant="link" size="sm" className="h-auto p-0" onClick={selectAll}>
             All
@@ -552,7 +552,7 @@ export function TagManagementDialog({ open, onOpenChange, tags }: TagManagementD
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between pt-2 border-t flex-shrink-0">
+        <div className="flex items-center justify-between pt-2 border-t shrink-0">
           <div className="flex gap-2">
             <Button
               variant="outline"

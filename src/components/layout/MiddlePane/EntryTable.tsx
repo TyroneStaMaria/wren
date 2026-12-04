@@ -225,9 +225,9 @@ export function EntryTable({
               const TypeIcon = getEntryTypeIcon(entry.itemType);
               return (
                 <div className='flex items-center gap-2 min-w-0'>
-                  <TypeIcon className='h-4 w-4 text-muted-foreground flex-shrink-0' />
+                  <TypeIcon className='h-4 w-4 text-muted-foreground shrink-0' />
                   {entry.tags.filter(t => t.color || !t.isImported).length > 0 && (
-                    <div className='flex items-center gap-0.5 flex-shrink-0'>
+                    <div className='flex items-center gap-0.5 shrink-0'>
                       {entry.tags.filter(t => t.color || !t.isImported).slice(0, 3).map((tag) => (
                         <span
                           key={tag.id}
@@ -335,7 +335,7 @@ export function EntryTable({
                     {/* Only show color dot if tag has a color or is not imported */}
                     {(tag.color || !tag.isImported) && (
                       <span
-                        className='w-2 h-2 rounded-full flex-shrink-0'
+                        className='w-2 h-2 rounded-full shrink-0'
                         style={{ backgroundColor: tag.color || '#6b7280' }}
                       />
                     )}
@@ -380,10 +380,10 @@ export function EntryTable({
               <div className='flex items-center gap-2'>
                 <AttachmentIcon type={attachment.attachmentType} />
                 {attachment.attachmentType !== 'note' && attachment.hasParsedContent && (
-                  <span title='AI structured'><Sparkles className='h-3 w-3 text-muted-foreground/50 flex-shrink-0' /></span>
+                  <span title='AI structured'><Sparkles className='h-3 w-3 text-muted-foreground/50 shrink-0' /></span>
                 )}
                 {attachment.attachmentType !== 'note' && !attachment.hasParsedContent && attachment.markdownPath && (
-                  <span title='Text extracted'><ScrollText className='h-3 w-3 text-muted-foreground/50 flex-shrink-0' /></span>
+                  <span title='Text extracted'><ScrollText className='h-3 w-3 text-muted-foreground/50 shrink-0' /></span>
                 )}
                 <span className='truncate'>
                   {attachment.title || getAttachmentDefaultTitle(attachment)}

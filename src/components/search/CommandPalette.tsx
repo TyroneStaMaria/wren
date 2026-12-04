@@ -229,7 +229,7 @@ export function CommandPalette({ openMode }: { openMode?: "full" | "advanced" | 
 
   return (
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => { if (!searchState.isSearching) setCommandPaletteOpen(false); }} />
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-xs" onClick={() => { if (!searchState.isSearching) setCommandPaletteOpen(false); }} />
       <div className="absolute left-1/2 top-[15%] -translate-x-1/2 w-full max-w-xl px-4">
         <Command
           shouldFilter={!hasSearchResults(searchState)}

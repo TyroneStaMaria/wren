@@ -85,7 +85,7 @@ export function AttachmentIcon({
   className?: string;
 }) {
   const { icon: Icon, className: colorClass } = getAttachmentIcon(type);
-  return <Icon className={`${className} ${colorClass} flex-shrink-0`} />;
+  return <Icon className={`${className} ${colorClass} shrink-0`} />;
 }
 
 // ---------------------------------------------------------------------------

@@ -53,7 +53,7 @@ export function LibraryTab() {
           {/* Bottom pane (details) - shown when entry is selected */}
           {showInfoPane && (
             <>
-              <ResizableHandle className="h-[1px] bg-border hover:bg-primary/50 transition-colors" />
+              <ResizableHandle className="h-px bg-border hover:bg-primary/50 transition-colors" />
               <ResizablePanel
                 defaultSize={bottomPanePercent}
                 minSize={15}
@@ -88,7 +88,7 @@ export function LibraryTab() {
         {/* Right pane (details) - shown when entry is selected */}
         {showInfoPane && (
           <>
-            <ResizableHandle className="w-[1px] bg-border hover:bg-primary/50 transition-colors" />
+            <ResizableHandle className="w-px bg-border hover:bg-primary/50 transition-colors" />
             <ResizablePanel
               defaultSize={rightPanePercent}
               minSize={15}

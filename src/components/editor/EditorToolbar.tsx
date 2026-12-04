@@ -453,7 +453,7 @@ export function EditorToolbar({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div ref={toolbarRef} className="flex items-center justify-between px-3 py-1.5 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 overflow-hidden">
+      <div ref={toolbarRef} className="flex items-center justify-between px-3 py-1.5 border-b bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/60 overflow-hidden">
         <div className="flex items-center gap-0.5 min-w-0 overflow-x-auto scrollbar-none">
           {/* Text formatting */}
           <ToolbarButton
@@ -697,10 +697,10 @@ export function EditorToolbar({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="relative flex-shrink-0">
+          <div className="relative shrink-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
-              className="w-full pl-9 pr-3 py-2 text-sm border rounded-md bg-background outline-none focus:ring-1 focus:ring-primary/50"
+              className="w-full pl-9 pr-3 py-2 text-sm border rounded-md bg-background outline-hidden focus:ring-1 focus:ring-primary/50"
               placeholder="Search tables..."
               value={tableSearch}
               onChange={(e) => setTableSearch(e.target.value)}

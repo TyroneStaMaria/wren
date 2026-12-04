@@ -210,7 +210,7 @@ export function OutlinePanel({ pdfDocument, goToPage, currentPage = 1 }: Outline
                 e.stopPropagation();
                 toggleExpanded(item.id);
               }}
-              className="mt-0.5 flex-shrink-0 cursor-pointer hover:bg-muted rounded"
+              className="mt-0.5 shrink-0 cursor-pointer hover:bg-muted rounded"
             >
               <ChevronRight
                 className={cn(
@@ -220,7 +220,7 @@ export function OutlinePanel({ pdfDocument, goToPage, currentPage = 1 }: Outline
               />
             </span>
           ) : (
-            <span className="w-3 flex-shrink-0" />
+            <span className="w-3 shrink-0" />
           )}
           <span
             className={cn(
@@ -232,7 +232,7 @@ export function OutlinePanel({ pdfDocument, goToPage, currentPage = 1 }: Outline
             {item.title}
           </span>
           {item.pageNumber && (
-            <span className="text-[10px] text-muted-foreground flex-shrink-0">
+            <span className="text-[10px] text-muted-foreground shrink-0">
               {item.pageNumber}
             </span>
           )}

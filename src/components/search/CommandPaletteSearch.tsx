@@ -132,7 +132,7 @@ export function SearchInput({ state }: SearchInputProps) {
         value={search}
         onValueChange={setSearch}
         placeholder="Search entries, run commands..."
-        className="flex-1 text-base bg-transparent outline-none placeholder:text-muted-foreground/60"
+        className="flex-1 text-base bg-transparent outline-hidden placeholder:text-muted-foreground/60"
         autoFocus
       />
       <div className="flex items-center gap-2 shrink-0">
@@ -144,7 +144,7 @@ export function SearchInput({ state }: SearchInputProps) {
             const buttonClasses = cn(
               "flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-all",
               isActive
-                ? "bg-primary text-primary-foreground shadow-sm"
+                ? "bg-primary text-primary-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted"
             );
 
@@ -156,7 +156,7 @@ export function SearchInput({ state }: SearchInputProps) {
                     title={config.description}
                     className={cn(
                       "flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 text-xs font-medium rounded-l-md transition-all",
-                      isActive ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                      isActive ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-foreground hover:bg-muted"
                     )}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -168,7 +168,7 @@ export function SearchInput({ state }: SearchInputProps) {
                         title="Change search scope"
                         className={cn(
                           "flex items-center px-1 py-1.5 text-xs font-medium rounded-r-md transition-all border-l",
-                          isActive ? "bg-primary text-primary-foreground shadow-sm border-primary-foreground/20" : "text-muted-foreground hover:text-foreground hover:bg-muted border-transparent"
+                          isActive ? "bg-primary text-primary-foreground shadow-xs border-primary-foreground/20" : "text-muted-foreground hover:text-foreground hover:bg-muted border-transparent"
                         )}
                       >
                         <ChevronDown className="h-3 w-3 opacity-70" />

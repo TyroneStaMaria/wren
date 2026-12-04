@@ -95,7 +95,7 @@ export function ProfileBar() {
         {/* Draggable region for macOS traffic lights */}
         <div
           onMouseDown={startDrag}
-          className="w-full h-14 flex-shrink-0 cursor-default"
+          className="w-full h-14 shrink-0 cursor-default"
         />
 
         {/* Content below traffic lights */}

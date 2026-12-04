@@ -40,7 +40,7 @@ export function TagPicker({ props }: { props: CommandsProps }) {
   return (
     <div className="fixed inset-0 z-50">
       <div
-        className="absolute inset-0 bg-background/80 backdrop-blur-sm"
+        className="absolute inset-0 bg-background/80 backdrop-blur-xs"
         onClick={() => { setSubMenu(null); setCommandPaletteOpen(false); }}
       />
       <div className="absolute left-1/2 top-[15%] -translate-x-1/2 w-full max-w-xl px-4">
@@ -51,7 +51,7 @@ export function TagPicker({ props }: { props: CommandsProps }) {
               value={newTagName}
               onChange={(e) => setNewTagName(e.target.value)}
               placeholder="Search or create tag..."
-              className="flex-1 text-base bg-transparent outline-none placeholder:text-muted-foreground/60"
+              className="flex-1 text-base bg-transparent outline-hidden placeholder:text-muted-foreground/60"
               autoFocus
               onKeyDown={(e) => { if (e.key === "Enter" && newTagName.trim()) handlers.handleCreateAndAddTag(); }}
             />
