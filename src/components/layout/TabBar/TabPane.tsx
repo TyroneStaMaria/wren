@@ -3,7 +3,13 @@ import { TabBar } from "./TabBar";
 import { TabContent } from "./TabContent";
 import { cn } from "@/lib/utils";
 
-export function TabPane({ pane }: { pane: "left" | "right" }) {
+export function TabPane({
+  pane,
+  hideTabBar = false,
+}: {
+  pane: "left" | "right";
+  hideTabBar?: boolean;
+}) {
   const { setFocusedPane, focusedPane, splitEnabled } = useTabStore();
 
   return (
@@ -15,9 +21,11 @@ export function TabPane({ pane }: { pane: "left" | "right" }) {
       )}
       onClickCapture={() => setFocusedPane(pane)}
     >
-      <div className="border-b border-border bg-background overflow-hidden">
-        <TabBar pane={pane} />
-      </div>
+      {!hideTabBar && (
+        <div className="border-b border-border bg-sidebar/50 overflow-hidden">
+          <TabBar pane={pane} />
+        </div>
+      )}
       <div className="flex-1 min-h-0 flex flex-col">
         <TabContent pane={pane} />
       </div>

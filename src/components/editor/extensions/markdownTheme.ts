@@ -2,9 +2,8 @@ import { EditorView } from '@codemirror/view';
 
 /**
  * CM6 theme for the Bear-like rendered markdown editor.
- * Uses proportional sans-serif for body text, monospace only for code.
- * All colors derive from the app's CSS variables (purple-indigo theme)
- * for automatic light/dark mode support.
+ * Uses the editorial 3-font stack (serif headings/blockquotes, sans body, mono code)
+ * with foreground-colored typography and neutral surfaces for light/dark mode.
  */
 export const markdownRenderTheme = EditorView.theme({
   // =====================================================
@@ -20,8 +19,7 @@ export const markdownRenderTheme = EditorView.theme({
     color: 'hsl(var(--foreground))',
   },
   '.cm-content': {
-    fontFamily:
-      "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+    fontFamily: 'var(--font-sans, -apple-system, BlinkMacSystemFont, "Inter", sans-serif)',
     lineHeight: '1.65',
     padding: '24px clamp(16px, 10%, 280px)',
     caretColor: 'hsl(var(--foreground))',
@@ -53,29 +51,32 @@ export const markdownRenderTheme = EditorView.theme({
   },
 
   // =====================================================
-  // Headings — purple-tinted with hierarchy
+  // Headings — editorial serif, foreground-colored hierarchy
   // =====================================================
   '.cm-md-heading1': {
+    fontFamily: 'var(--font-serif, "Newsreader", "Iowan Old Style", Georgia, serif)',
     fontSize: '1.875em',
-    fontWeight: '700',
+    fontWeight: '600',
     lineHeight: '1.2',
     letterSpacing: '-0.02em',
     paddingTop: '0.8em',
     paddingBottom: '0.3em',
     display: 'inline',
-    color: 'hsl(var(--primary))',
+    color: 'hsl(var(--foreground))',
   },
   '.cm-md-heading2': {
+    fontFamily: 'var(--font-serif, "Newsreader", "Iowan Old Style", Georgia, serif)',
     fontSize: '1.5em',
-    fontWeight: '700',
+    fontWeight: '600',
     lineHeight: '1.25',
     letterSpacing: '-0.015em',
     paddingTop: '0.7em',
     paddingBottom: '0.25em',
     display: 'inline',
-    color: 'hsl(var(--primary) / 0.85)',
+    color: 'hsl(var(--foreground))',
   },
   '.cm-md-heading3': {
+    fontFamily: 'var(--font-serif, "Newsreader", "Iowan Old Style", Georgia, serif)',
     fontSize: '1.25em',
     fontWeight: '600',
     lineHeight: '1.3',
@@ -83,16 +84,17 @@ export const markdownRenderTheme = EditorView.theme({
     paddingTop: '0.6em',
     paddingBottom: '0.2em',
     display: 'inline',
-    color: 'hsl(var(--primary) / 0.7)',
+    color: 'hsl(var(--foreground))',
   },
   '.cm-md-heading4': {
+    fontFamily: 'var(--font-serif, "Newsreader", "Iowan Old Style", Georgia, serif)',
     fontSize: '1.1em',
     fontWeight: '600',
     lineHeight: '1.35',
     paddingTop: '0.5em',
     paddingBottom: '0.15em',
     display: 'inline',
-    color: 'hsl(var(--primary) / 0.6)',
+    color: 'hsl(var(--foreground) / 0.9)',
   },
 
   // =====================================================
@@ -109,15 +111,15 @@ export const markdownRenderTheme = EditorView.theme({
     color: 'hsl(var(--muted-foreground))',
   },
 
-  // Inline code — purple-tinted pill
+  // Inline code — subtle neutral span
   '.cm-md-inline-code': {
-    fontFamily: "'SF Mono', Monaco, Inconsolata, 'Fira Mono', 'Fira Code', monospace",
+    fontFamily: 'var(--font-mono, "SF Mono", "JetBrains Mono", ui-monospace, monospace)',
     fontSize: '0.85em',
-    backgroundColor: 'hsl(var(--primary) / 0.08)',
+    backgroundColor: 'hsl(var(--muted) / 0.7)',
     borderRadius: '4px',
-    padding: '2px 6px',
-    border: '1px solid hsl(var(--primary) / 0.15)',
-    color: 'hsl(var(--primary) / 0.8)',
+    padding: '1.5px 5px',
+    border: '1px solid hsl(var(--border) / 0.7)',
+    color: 'hsl(var(--foreground))',
   },
 
   // Links — primary color, subtle underline
@@ -130,14 +132,15 @@ export const markdownRenderTheme = EditorView.theme({
   },
 
   // =====================================================
-  // Blockquotes — primary accent border, subtle bg
+  // Blockquotes — editorial serif, restrained border
   // =====================================================
   '.cm-md-blockquote': {
-    borderLeft: '4px solid hsl(var(--primary) / 0.5)',
+    fontFamily: 'var(--font-serif, "Newsreader", "Iowan Old Style", Georgia, serif)',
+    borderLeft: '3px solid hsl(var(--border))',
     paddingLeft: '16px',
     color: 'hsl(var(--muted-foreground))',
     fontStyle: 'italic',
-    backgroundColor: 'hsl(var(--primary) / 0.07)',
+    backgroundColor: 'hsl(var(--muted) / 0.35)',
   },
 
   // =====================================================
@@ -152,7 +155,7 @@ export const markdownRenderTheme = EditorView.theme({
     borderRadius: '6px',
     border: '1px solid hsl(var(--border))',
     overflow: 'hidden',
-    fontFamily: "'SF Mono', Monaco, Inconsolata, 'Fira Mono', 'Fira Code', monospace",
+    fontFamily: 'var(--font-mono, "SF Mono", "JetBrains Mono", ui-monospace, monospace)',
     fontSize: '13px',
     lineHeight: '1.6',
   },
@@ -264,14 +267,14 @@ export const markdownRenderTheme = EditorView.theme({
     border: '1px solid hsl(var(--border))',
   },
   '.cm-md-table-widget th': {
-    backgroundColor: 'hsl(var(--primary) / 0.06)',
+    backgroundColor: 'hsl(var(--muted) / 0.5)',
     padding: '10px 14px',
     textAlign: 'left',
     fontWeight: '600',
     fontSize: '0.85em',
-    color: 'hsl(var(--primary) / 0.8)',
+    color: 'hsl(var(--foreground))',
     letterSpacing: '0.02em',
-    borderBottom: '2px solid hsl(var(--primary) / 0.15)',
+    borderBottom: '1px solid hsl(var(--border))',
   },
   '.cm-md-table-widget td': {
     padding: '8px 14px',
@@ -387,7 +390,7 @@ export const markdownRenderTheme = EditorView.theme({
     width: '6px',
     height: '6px',
     borderRadius: '50%',
-    backgroundColor: 'hsl(var(--primary) / 0.5)',
+    backgroundColor: 'hsl(var(--muted-foreground) / 0.65)',
     marginRight: '8px',
     verticalAlign: 'middle',
   },
@@ -397,7 +400,7 @@ export const markdownRenderTheme = EditorView.theme({
     height: '6px',
     borderRadius: '50%',
     backgroundColor: 'transparent',
-    border: '1.5px solid hsl(var(--primary) / 0.4)',
+    border: '1.5px solid hsl(var(--muted-foreground) / 0.55)',
     marginRight: '8px',
     verticalAlign: 'middle',
   },
@@ -406,14 +409,15 @@ export const markdownRenderTheme = EditorView.theme({
     width: '5px',
     height: '5px',
     borderRadius: '1px',
-    backgroundColor: 'hsl(var(--primary) / 0.4)',
+    backgroundColor: 'hsl(var(--muted-foreground) / 0.55)',
     marginRight: '8px',
     verticalAlign: 'middle',
   },
   '.cm-md-ordered-number': {
     display: 'inline-block',
     fontWeight: '600',
-    color: 'hsl(var(--primary) / 0.6)',
+    fontVariantNumeric: 'tabular-nums',
+    color: 'hsl(var(--muted-foreground))',
     marginRight: '6px',
     fontSize: '0.9em',
     minWidth: '1.2em',
@@ -435,14 +439,13 @@ export const markdownRenderTheme = EditorView.theme({
   },
 
   // =====================================================
-  // Horizontal rules — gradient fade
+  // Horizontal rules — subtle hairline
   // =====================================================
   '.cm-md-hr-widget': {
     border: 'none',
     height: '1px',
     margin: '0.05em 0',
-    backgroundImage:
-      'linear-gradient(to right, transparent, hsl(var(--primary) / 0.3), transparent)',
+    backgroundColor: 'hsl(var(--border))',
   },
 
   // =====================================================
@@ -557,7 +560,7 @@ export const markdownRenderTheme = EditorView.theme({
     gap: '8px',
     padding: '8px 12px',
     borderBottom: '1px solid hsl(var(--border))',
-    backgroundColor: 'hsl(var(--primary) / 0.03)',
+    backgroundColor: 'hsl(var(--muted) / 0.35)',
   },
   '.cm-md-itable-titlebar-left': {
     display: 'flex',
@@ -575,7 +578,7 @@ export const markdownRenderTheme = EditorView.theme({
   '.cm-md-itable-title': {
     fontWeight: '600',
     fontSize: '0.9em',
-    color: 'hsl(var(--primary))',
+    color: 'hsl(var(--foreground))',
     cursor: 'default',
     flex: '1',
     minWidth: '0',
@@ -586,10 +589,10 @@ export const markdownRenderTheme = EditorView.theme({
   '.cm-md-itable-title-input': {
     fontWeight: '600',
     fontSize: '0.9em',
-    color: 'hsl(var(--primary))',
+    color: 'hsl(var(--foreground))',
     flex: '1',
     minWidth: '0',
-    border: '1px solid hsl(var(--primary) / 0.3)',
+    border: '1px solid hsl(var(--border))',
     borderRadius: '4px',
     padding: '2px 6px',
     backgroundColor: 'hsl(var(--background))',
@@ -628,11 +631,11 @@ export const markdownRenderTheme = EditorView.theme({
     textAlign: 'left',
     fontWeight: '600',
     fontSize: '0.85em',
-    color: 'hsl(var(--primary) / 0.8)',
+    color: 'hsl(var(--foreground))',
     letterSpacing: '0.02em',
-    borderBottom: '2px solid hsl(var(--primary) / 0.15)',
+    borderBottom: '1px solid hsl(var(--border))',
     borderRight: '1px solid hsl(var(--border) / 0.5)',
-    backgroundColor: 'hsl(var(--primary) / 0.04)',
+    backgroundColor: 'hsl(var(--muted) / 0.45)',
     cursor: 'pointer',
     userSelect: 'none',
     whiteSpace: 'nowrap',

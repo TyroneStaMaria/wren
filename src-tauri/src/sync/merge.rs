@@ -42,6 +42,20 @@ pub fn merge_entries(local: &EntryJson, remote: &EntryJson) -> MergeResult {
     merge_scalar_opt(&mut merged.url, &remote.url, "url", &mut conflicts, &mut changed);
     merge_scalar_opt(&mut merged.access_date, &remote.access_date, "access_date", &mut conflicts, &mut changed);
 
+    for (local, remote, name) in [
+        (&mut merged.citekey, &remote.citekey, "citekey"),
+        (&mut merged.reading_status, &remote.reading_status, "reading_status"),
+    ] {
+        if let Some(remote) = remote {
+            if let Some(local) = local {
+                merge_scalar(local, remote, name, &mut conflicts, &mut changed);
+            } else {
+                *local = Some(remote.clone());
+                changed = true;
+            }
+        }
+    }
+
     // Merge EAV fields
     for (key, remote_field) in &remote.fields {
         match merged.fields.get(key) {
@@ -364,6 +378,8 @@ mod tests {
             date: ts(None, "2024-01-01T00:00:00Z"),
             url: ts(None, "2024-01-01T00:00:00Z"),
             access_date: ts(None, "2024-01-01T00:00:00Z"),
+            citekey: None,
+            reading_status: None,
             fields: HashMap::new(),
             creators: ts(vec![], "2024-01-01T00:00:00Z"),
             tags: HashMap::new(),

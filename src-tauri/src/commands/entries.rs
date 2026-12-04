@@ -1,6 +1,6 @@
 use crate::db::models::{
     Attachment, CreateAttachmentInput, CreateEntryInput, Creator, CreatorInput, Entry,
-    EntrySummary, SavedSearch, SavedSearchCriterion, Tag, UpdateEntryInput,
+    EntrySummary, ReadingMetadata, SavedSearch, SavedSearchCriterion, Tag, UpdateEntryInput,
 };
 use crate::search::indexer::EntryMetadata;
 use crate::state::AppState;
@@ -61,6 +61,8 @@ async fn load_saved_searches(pool: &SqlitePool) -> Vec<SavedSearch> {
 
 #[derive(Debug, FromRow)]
 struct EntryRow {
+    #[sqlx(flatten)]
+    reading: ReadingMetadata,
     id: i64,
     key: String,
     item_type: String,
@@ -78,6 +80,11 @@ struct EntryRow {
 
 #[derive(Debug, FromRow)]
 struct EntrySummaryRow {
+    venue: Option<String>,
+    highlight_count: i64,
+    note_count: i64,
+    #[sqlx(flatten)]
+    reading: ReadingMetadata,
     id: i64,
     key: String,
     item_type: String,
@@ -151,8 +158,12 @@ pub struct EntriesPage {
     pub total: i64,
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, FromRow)]
 pub struct EntryCounts {
+    pub inbox: i64,
+    pub reading: i64,
+    pub read: i64,
+    pub archived: i64,
     pub total: i64,
     pub pdf: i64,
     pub note: i64,
@@ -254,6 +265,8 @@ fn apply_entry_filters<'a>(
         // final use of `pattern`. The number of binds depends on the scope.
         qb.push(" AND (e.title LIKE ");
         qb.push_bind(pattern.clone());
+        qb.push(" OR e.citekey LIKE ");
+        qb.push_bind(format!("%{}%", search.trim_start_matches('@')));
         qb.push(" OR COALESCE(e.creators_sort, '') LIKE ");
         qb.push_bind(pattern.clone());
         qb.push(" OR COALESCE(e.date, '') LIKE ");
@@ -286,6 +299,15 @@ fn apply_entry_filters<'a>(
     }
 
     match filter_type {
+        Some(status @ ("inbox" | "reading" | "read" | "archived")) => {
+            qb.push(" AND e.reading_status = ").push_bind(status);
+        }
+        Some("archive") => {
+            qb.push(" AND e.reading_status = 'archived'");
+        }
+        Some("papers") => {
+            qb.push(" AND e.reading_status <> 'archived' AND it.name <> 'note'");
+        }
         Some("recent") => {
             qb.push(" AND e.date_added >= datetime('now', '-7 days')");
         }
@@ -1213,7 +1235,7 @@ pub async fn get_entries(
     if effective_attachment_type.is_none() {
         if matches!(filter_type_str, Some("pdfs")) {
             effective_attachment_type = Some("pdf".to_string());
-        } else if matches!(filter_type_str, Some("notes")) {
+        } else if matches!(filter_type_str, Some("notes" | "notebooks")) {
             effective_attachment_type = Some("note".to_string());
         }
     }
@@ -1226,6 +1248,17 @@ pub async fn get_entries(
         SELECT
             e.id, e.key, it.name as item_type, it.display_name as item_type_display,
             e.title, e.date, e.date_added, e.date_modified,
+            e.reading_status, e.last_read_page, e.total_pages, e.last_opened_at, e.citekey,
+            (SELECT ef.value FROM entry_fields ef JOIN fields f ON f.id = ef.field_id
+             WHERE ef.entry_id = e.id AND f.name IN ('publicationTitle', 'bookTitle', 'proceedingsTitle', 'conferenceName', 'publisher', 'websiteTitle', 'archive')
+             ORDER BY CASE f.name WHEN 'publicationTitle' THEN 0 WHEN 'publisher' THEN 2 WHEN 'archive' THEN 3 ELSE 1 END, f.id
+             LIMIT 1) AS venue,
+            (SELECT COUNT(*) FROM attachment_annotations aa
+             JOIN attachments a ON aa.attachment_id = a.id
+             JOIN annotation_types at ON at.id = aa.annotation_type_id
+             WHERE a.entry_id = e.id AND at.name = 'highlight') AS highlight_count,
+            (SELECT COUNT(*) FROM attachments a JOIN attachment_types at ON at.id = a.attachment_type_id
+             WHERE a.entry_id = e.id AND at.name = 'note') AS note_count,
             (SELECT COUNT(*) FROM attachments WHERE entry_id = e.id) as attachment_count,
             EXISTS(SELECT 1 FROM attachments a
                    JOIN attachment_types at ON a.attachment_type_id = at.id
@@ -1297,6 +1330,10 @@ pub async fn get_entries(
             .map(|d| d.split('-').next().unwrap_or(d).to_string());
 
         result.push(EntrySummary {
+            reading: entry.reading,
+            venue: entry.venue,
+            highlight_count: entry.highlight_count,
+            note_count: entry.note_count,
             id: entry.id,
             key: entry.key,
             item_type: entry.item_type,
@@ -1365,7 +1402,7 @@ pub async fn get_entries_paged(
     if effective_attachment_type.is_none() {
         if matches!(filter_type_str, Some("pdfs")) {
             effective_attachment_type = Some("pdf".to_string());
-        } else if matches!(filter_type_str, Some("notes")) {
+        } else if matches!(filter_type_str, Some("notes" | "notebooks")) {
             effective_attachment_type = Some("note".to_string());
         }
     }
@@ -1400,6 +1437,17 @@ pub async fn get_entries_paged(
         SELECT
             e.id, e.key, it.name as item_type, it.display_name as item_type_display,
             e.title, e.date, e.date_added, e.date_modified,
+            e.reading_status, e.last_read_page, e.total_pages, e.last_opened_at, e.citekey,
+            (SELECT ef.value FROM entry_fields ef JOIN fields f ON f.id = ef.field_id
+             WHERE ef.entry_id = e.id AND f.name IN ('publicationTitle', 'bookTitle', 'proceedingsTitle', 'conferenceName', 'publisher', 'websiteTitle', 'archive')
+             ORDER BY CASE f.name WHEN 'publicationTitle' THEN 0 WHEN 'publisher' THEN 2 WHEN 'archive' THEN 3 ELSE 1 END, f.id
+             LIMIT 1) AS venue,
+            (SELECT COUNT(*) FROM attachment_annotations aa
+             JOIN attachments a ON aa.attachment_id = a.id
+             JOIN annotation_types at ON at.id = aa.annotation_type_id
+             WHERE a.entry_id = e.id AND at.name = 'highlight') AS highlight_count,
+            (SELECT COUNT(*) FROM attachments a JOIN attachment_types at ON at.id = a.attachment_type_id
+             WHERE a.entry_id = e.id AND at.name = 'note') AS note_count,
             (SELECT COUNT(*) FROM attachments WHERE entry_id = e.id) as attachment_count,
             EXISTS(SELECT 1 FROM attachments a
                    JOIN attachment_types at ON a.attachment_type_id = at.id
@@ -1502,6 +1550,10 @@ pub async fn get_entries_paged(
             .map(|d| d.split('-').next().unwrap_or(d).to_string());
 
         result.push(EntrySummary {
+            reading: entry.reading,
+            venue: entry.venue,
+            highlight_count: entry.highlight_count,
+            note_count: entry.note_count,
             id: entry.id,
             key: entry.key,
             item_type: entry.item_type,
@@ -1530,58 +1582,29 @@ pub async fn get_entries_paged(
 /// Get counts for top-level filters (All, PDFs, Notes, Recent, Untagged)
 #[tauri::command]
 pub async fn get_entry_counts(state: State<'_, AppState>) -> Result<EntryCounts, String> {
-    let total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM entries e WHERE e.is_deleted = 0"
+    sqlx::query_as(
+        "SELECT COUNT(*) AS total,
+             COUNT(*) FILTER (WHERE reading_status = 'inbox') AS inbox,
+             COUNT(*) FILTER (WHERE reading_status = 'reading') AS reading,
+             COUNT(*) FILTER (WHERE reading_status = 'read') AS read,
+             COUNT(*) FILTER (WHERE reading_status = 'archived') AS archived,
+             COUNT(*) FILTER (WHERE e.date_added >= datetime('now', '-7 days')) AS recent,
+             COUNT(*) FILTER (WHERE NOT EXISTS (
+                 SELECT 1 FROM entry_tags WHERE entry_id = e.id
+             )) AS untagged,
+             COUNT(*) FILTER (WHERE EXISTS (
+                 SELECT 1 FROM attachments a JOIN attachment_types at ON at.id = a.attachment_type_id
+                 WHERE a.entry_id = e.id AND at.name = 'pdf'
+             )) AS pdf,
+             COUNT(*) FILTER (WHERE EXISTS (
+                 SELECT 1 FROM attachments a JOIN attachment_types at ON at.id = a.attachment_type_id
+                 WHERE a.entry_id = e.id AND at.name = 'note'
+             )) AS note
+         FROM entries e WHERE e.is_deleted = 0",
     )
     .fetch_one(&state.db)
     .await
-    .map_err(|e| e.to_string())?;
-
-    let pdf: i64 = sqlx::query_scalar(
-        r#"
-        SELECT COUNT(*) FROM entries e
-        WHERE e.is_deleted = 0
-          AND EXISTS (
-            SELECT 1 FROM attachments a
-            JOIN attachment_types at ON a.attachment_type_id = at.id
-            WHERE a.entry_id = e.id AND at.name = 'pdf'
-          )
-        "#
-    )
-    .fetch_one(&state.db)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let note: i64 = sqlx::query_scalar(
-        r#"
-        SELECT COUNT(*) FROM entries e
-        WHERE e.is_deleted = 0
-          AND EXISTS (
-            SELECT 1 FROM attachments a
-            JOIN attachment_types at ON a.attachment_type_id = at.id
-            WHERE a.entry_id = e.id AND at.name = 'note'
-          )
-        "#
-    )
-    .fetch_one(&state.db)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let recent: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM entries e WHERE e.is_deleted = 0 AND e.date_added >= datetime('now', '-7 days')"
-    )
-    .fetch_one(&state.db)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let untagged: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM entries e WHERE e.is_deleted = 0 AND NOT EXISTS (SELECT 1 FROM entry_tags et WHERE et.entry_id = e.id)"
-    )
-    .fetch_one(&state.db)
-    .await
-    .map_err(|e| e.to_string())?;
-
-    Ok(EntryCounts { total, pdf, note, recent, untagged })
+    .map_err(|error| error.to_string())
 }
 
 // =====================================================
@@ -1603,6 +1626,7 @@ pub async fn get_entry(
         SELECT
             e.id, e.key, it.name as item_type, it.display_name as item_type_display,
             e.title, e.date, e.url, e.access_date, e.date_added, e.date_modified,
+            e.reading_status, e.last_read_page, e.total_pages, e.last_opened_at, e.citekey,
             COALESCE(e.rag_indexed, 0) as rag_indexed, e.rag_indexed_at
         FROM entries e
         JOIN item_types it ON e.item_type_id = it.id
@@ -1613,6 +1637,7 @@ pub async fn get_entry(
         SELECT
             e.id, e.key, it.name as item_type, it.display_name as item_type_display,
             e.title, e.date, e.url, e.access_date, e.date_added, e.date_modified,
+            e.reading_status, e.last_read_page, e.total_pages, e.last_opened_at, e.citekey,
             COALESCE(e.rag_indexed, 0) as rag_indexed, e.rag_indexed_at
         FROM entries e
         JOIN item_types it ON e.item_type_id = it.id
@@ -1648,6 +1673,7 @@ pub async fn get_entry(
     );
 
     Ok(Entry {
+        reading: entry.reading,
         id: entry.id,
         key: entry.key,
         item_type: entry.item_type,
@@ -1662,6 +1688,7 @@ pub async fn get_entry(
         date_modified: entry.date_modified,
         tags,
         collections,
+        attachment_count: attachments.len(),
         attachments,
         rag_indexed: entry.rag_indexed,
         rag_indexed_at: entry.rag_indexed_at,
@@ -1678,8 +1705,8 @@ pub async fn create_entry(
     state: State<'_, AppState>,
     input: CreateEntryInput,
 ) -> Result<Entry, String> {
-    let mut tx = state.db.begin().await.map_err(|e| e.to_string())?;
-    let (entry_id, _) = insert_new_entry(&mut tx, &input).await?;
+    let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
+    let (entry_id, _) = insert_new_entry(&mut tx, &input, None).await?;
     tx.commit().await.map_err(|e| e.to_string())?;
 
     {
@@ -1692,6 +1719,7 @@ pub async fn create_entry(
 pub(crate) async fn insert_new_entry(
     tx: &mut sqlx::Transaction<'_, Sqlite>,
     input: &CreateEntryInput,
+    preferred_citekey: Option<&str>,
 ) -> Result<(i64, String), String> {
     let key = Uuid::new_v4().to_string();
 
@@ -1730,6 +1758,9 @@ pub(crate) async fn insert_new_entry(
         insert_entry_creators_tx(tx, entry_id, creators).await?;
     }
 
+    crate::db::citekeys::assign_citekey(tx, entry_id, preferred_citekey)
+        .await
+        .map_err(|e| e.to_string())?;
     Ok((entry_id, key))
 }
 
@@ -1756,7 +1787,19 @@ pub async fn update_entry(
     input: UpdateEntryInput,
 ) -> Result<Entry, String> {
     // Start transaction for atomic operation
-    let mut tx = state.db.begin().await.map_err(|e| e.to_string())?;
+    let citekey = input.citekey.as_deref().map(str::trim);
+    if citekey.is_some_and(|key| !crate::db::citekeys::valid_citekey(key)) {
+        return Err("Use a citekey that starts with a letter or number and contains only ASCII letters, numbers, underscores, hyphens, colons or periods.".into());
+    }
+    let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM entries WHERE id = ? AND is_deleted = 0)")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    if !exists {
+        return Err("Entry not found".into());
+    }
 
     // Build dynamic UPDATE query for core fields (single query instead of multiple)
     let mut set_clauses: Vec<String> = vec![];
@@ -1790,6 +1833,15 @@ pub async fn update_entry(
         needs_update = true;
     }
 
+    if citekey.is_some() {
+        set_clauses.push("citekey = ?".into());
+        needs_update = true;
+    }
+    if input.reading_status.is_some() {
+        set_clauses.push("reading_status = ?".into());
+        needs_update = true;
+    }
+
     // Execute single UPDATE for core fields if any changed
     if needs_update {
         set_clauses.push("date_modified = datetime('now')".to_string());
@@ -1810,9 +1862,20 @@ pub async fn update_entry(
         if let Some(ref url) = input.url {
             query = query.bind(url);
         }
-        query = query.bind(id);
+        if let Some(citekey) = citekey {
+            query = query.bind(citekey);
+        }
+        if let Some(status) = input.reading_status {
+            query = query.bind(status);
+        }
 
-        query.execute(&mut *tx).await.map_err(|e| e.to_string())?;
+        query.bind(id).execute(&mut *tx).await.map_err(|error| {
+            if error.as_database_error().is_some_and(|error| error.is_unique_violation()) {
+                "This citekey is already in use.".to_string()
+            } else {
+                error.to_string()
+            }
+        })?;
     }
 
     // Update dynamic fields (replace all)
@@ -1834,6 +1897,38 @@ pub async fn update_entry(
                 .await
                 .map_err(|e| e.to_string())?;
         }
+    }
+
+    if let Some(fields) = &input.field_patch {
+        for (name, value) in fields {
+            sqlx::query(
+                "DELETE FROM entry_fields WHERE entry_id = ? AND field_id = (SELECT id FROM fields WHERE name = ?)",
+            )
+            .bind(id)
+            .bind(name)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+
+            if let Some(value) = value.as_ref().filter(|value| !value.is_empty()) {
+                sqlx::query(
+                    "INSERT INTO entry_fields (entry_id, field_id, value)
+                     SELECT ?, id, ? FROM fields WHERE name = ?",
+                )
+                .bind(id)
+                .bind(value)
+                .bind(name)
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| e.to_string())?;
+            }
+        }
+
+        sqlx::query("UPDATE entries SET date_modified = datetime('now') WHERE id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
     }
 
     // Update creators (replace all)
@@ -1864,7 +1959,7 @@ pub async fn update_entry(
         && let Err(e) = refresh_entry_creators_sort(&state.db, id).await {
             tracing::warn!("Failed to refresh creators_sort for entry {}: {}", id, e);
         }
-    if (input.title.is_some() || input.fields.is_some())
+    if (input.title.is_some() || input.fields.is_some() || input.field_patch.is_some())
         && let Err(e) = refresh_entry_fts(&state.db, id).await {
             tracing::warn!("Failed to refresh entries_fts for entry {}: {}", id, e);
         }
@@ -2180,6 +2275,17 @@ pub async fn get_trashed_entries(state: State<'_, AppState>) -> Result<Vec<Entry
         SELECT
             e.id, e.key, it.name as item_type, it.display_name as item_type_display,
             e.title, e.date, e.date_added, e.date_modified,
+            e.reading_status, e.last_read_page, e.total_pages, e.last_opened_at, e.citekey,
+            (SELECT ef.value FROM entry_fields ef JOIN fields f ON f.id = ef.field_id
+             WHERE ef.entry_id = e.id AND f.name IN ('publicationTitle', 'bookTitle', 'proceedingsTitle', 'conferenceName', 'publisher', 'websiteTitle', 'archive')
+             ORDER BY CASE f.name WHEN 'publicationTitle' THEN 0 WHEN 'publisher' THEN 2 WHEN 'archive' THEN 3 ELSE 1 END, f.id
+             LIMIT 1) AS venue,
+            (SELECT COUNT(*) FROM attachment_annotations aa
+             JOIN attachments a ON aa.attachment_id = a.id
+             JOIN annotation_types at ON at.id = aa.annotation_type_id
+             WHERE a.entry_id = e.id AND at.name = 'highlight') AS highlight_count,
+            (SELECT COUNT(*) FROM attachments a JOIN attachment_types at ON at.id = a.attachment_type_id
+             WHERE a.entry_id = e.id AND at.name = 'note') AS note_count,
             (SELECT COUNT(*) FROM attachments WHERE entry_id = e.id) as attachment_count,
             EXISTS(SELECT 1 FROM attachments a
                    JOIN attachment_types at ON a.attachment_type_id = at.id
@@ -2232,6 +2338,10 @@ pub async fn get_trashed_entries(state: State<'_, AppState>) -> Result<Vec<Entry
             .map(|d| d.split('-').next().unwrap_or(d).to_string());
 
         result.push(EntrySummary {
+            reading: entry.reading,
+            venue: entry.venue,
+            highlight_count: entry.highlight_count,
+            note_count: entry.note_count,
             id: entry.id,
             key: entry.key,
             item_type: entry.item_type,
@@ -4360,7 +4470,7 @@ pub async fn duplicate_entry(state: State<'_, AppState>, id: i64) -> Result<Entr
     let key = Uuid::new_v4().to_string();
 
     // Start transaction
-    let mut tx = state.db.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
 
     // Get original entry
     let original: EntryRow = sqlx::query_as::<_, EntryRow>(
@@ -4368,6 +4478,7 @@ pub async fn duplicate_entry(state: State<'_, AppState>, id: i64) -> Result<Entr
         SELECT
             e.id, e.key, it.name as item_type, it.display_name as item_type_display,
             e.title, e.date, e.url, e.access_date, e.date_added, e.date_modified,
+            e.reading_status, e.last_read_page, e.total_pages, e.last_opened_at, e.citekey,
             COALESCE(e.rag_indexed, 0) as rag_indexed, e.rag_indexed_at
         FROM entries e
         JOIN item_types it ON e.item_type_id = it.id
@@ -4466,6 +4577,10 @@ pub async fn duplicate_entry(state: State<'_, AppState>, id: i64) -> Result<Entr
     .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
+
+    crate::db::citekeys::assign_citekey(&mut tx, new_id, None)
+        .await
+        .map_err(|e| e.to_string())?;
 
     // Commit transaction
     tx.commit().await.map_err(|e| e.to_string())?;

@@ -78,13 +78,7 @@ export function EntryCardView({
                   {entry.hasPdf && <PdfIcon.icon className={`h-3 w-3 ${PdfIcon.className}`} />}
                   {entry.hasNote && <NoteIcon.icon className={`h-3 w-3 ${NoteIcon.className}`} />}
                   {entry.attachmentCount > 1 && (
-                    <span className='text-xs'>{entry.attachmentCount}</span>
-                  )}
-                  {entry.hasExtractedText && (
-                    <span
-                      className={`h-2 w-2 rounded-full shrink-0 ${entry.ragIndexed ? 'bg-green-500/60' : 'bg-yellow-500/80'}`}
-                      title={entry.ragIndexed ? 'Indexed for AI search' : 'Not indexed for AI search'}
-                    />
+                    <span className='text-xs font-mono tabular-nums'>{entry.attachmentCount}</span>
                   )}
                 </div>
               </div>

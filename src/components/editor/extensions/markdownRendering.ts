@@ -11,6 +11,7 @@ import { Range, StateField, StateEffect, EditorState } from "@codemirror/state";
 import katex from "katex";
 import { highlightCode, getShikiVersion } from "./shikiHighlighter";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { parsePdfLink, parseEntryLink } from "@/lib/wrenLinks";
 import type { InlineTable, InlineTableColumn } from "@/services/tauri/commands";
 import {
   getInlineTable,
@@ -1313,6 +1314,93 @@ class AttachmentLinkWidget extends WidgetType {
 }
 
 // =====================================================
+// PdfAnchorLinkWidget — clickable p. N quote anchor to PDF page/highlight
+// =====================================================
+
+class PdfAnchorLinkWidget extends WidgetType {
+  constructor(
+    readonly url: string,
+    readonly label: string,
+  ) {
+    super();
+  }
+
+  toDOM() {
+    const span = document.createElement("button");
+    span.type = "button";
+    span.className = "cm-md-attachment-link";
+    span.style.fontFamily = "var(--font-mono)";
+    span.style.fontVariantNumeric = "tabular-nums";
+    span.style.fontSize = "0.85em";
+
+    const text = document.createElement("span");
+    text.textContent = this.label;
+    span.appendChild(text);
+
+    const parsed = parsePdfLink(this.url);
+    span.title = parsed?.page
+      ? `Jump to page ${parsed.page}`
+      : "Jump to PDF location";
+
+    span.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!parsed) return;
+      span.dispatchEvent(
+        new CustomEvent("wren:jump-to-pdf-anchor", {
+          bubbles: true, cancelable: true, detail: parsed,
+        }),
+      );
+    });
+
+    return span;
+  }
+
+  eq(other: PdfAnchorLinkWidget) {
+    return this.url === other.url && this.label === other.label;
+  }
+}
+
+// =====================================================
+// EntryUriLinkWidget — clickable wren://select/library/items/{key} link
+// =====================================================
+
+class EntryUriLinkWidget extends WidgetType {
+  constructor(
+    readonly entryKey: string,
+    readonly label: string,
+  ) {
+    super();
+  }
+
+  toDOM() {
+    const span = document.createElement("span");
+    span.className = "cm-md-entry-link";
+
+    const text = document.createElement("span");
+    text.textContent = this.label;
+    span.appendChild(text);
+
+    span.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.dispatchEvent(
+        new CustomEvent("wren:open-entry-key", {
+          detail: { entryKey: this.entryKey },
+        }),
+      );
+    });
+
+    span.title = this.label;
+    return span;
+  }
+
+  eq(other: EntryUriLinkWidget) {
+    return this.entryKey === other.entryKey && this.label === other.label;
+  }
+}
+
+// =====================================================
 // TagLinkWidget — clickable reference to a tag
 // =====================================================
 
@@ -1799,6 +1887,21 @@ function buildDecorations(view: EditorView): DecorationSet {
                   widget: new CollectionLinkWidget(collectionId, labelMatch[1]),
                 }).range(from, to),
               );
+            } else if (urlText.startsWith("wren://open-pdf/") && labelMatch) {
+              markDecorations.push(
+                Decoration.replace({
+                  widget: new PdfAnchorLinkWidget(urlText, labelMatch[1]),
+                }).range(from, to),
+              );
+            } else if (urlText.startsWith("wren://select/library/items/") && labelMatch) {
+              const parsedEntry = parseEntryLink(urlText);
+              if (parsedEntry) {
+                markDecorations.push(
+                  Decoration.replace({
+                    widget: new EntryUriLinkWidget(parsedEntry.entryKey, labelMatch[1]),
+                  }).range(from, to),
+                );
+              }
             } else if (labelMatch) {
               const labelFrom = from + 1;
               const labelTo = from + 1 + labelMatch[1].length;
@@ -1838,7 +1941,7 @@ function buildDecorations(view: EditorView): DecorationSet {
             }
           }
         }
-        return false;
+        return;
       }
 
       // --- Horizontal rules ---
@@ -2069,6 +2172,16 @@ export const markdownClickHandler = EditorView.domEventHandlers({
         window.dispatchEvent(new CustomEvent("wren:navigate-tag", { detail: { tagId: parseInt(resolvedUrl.slice("wren-tag:".length)) } }));
       } else if (resolvedUrl.startsWith("wren-collection:")) {
         window.dispatchEvent(new CustomEvent("wren:navigate-collection", { detail: { collectionId: parseInt(resolvedUrl.slice("wren-collection:".length)) } }));
+      } else if (resolvedUrl.startsWith("wren://open-pdf/")) {
+        const parsed = parsePdfLink(resolvedUrl);
+        if (parsed) {
+          target.dispatchEvent(new CustomEvent("wren:jump-to-pdf-anchor", { bubbles: true, cancelable: true, detail: parsed }));
+        }
+      } else if (resolvedUrl.startsWith("wren://select/library/items/")) {
+        const parsedEntry = parseEntryLink(resolvedUrl);
+        if (parsedEntry) {
+          window.dispatchEvent(new CustomEvent("wren:open-entry-key", { detail: { entryKey: parsedEntry.entryKey } }));
+        }
       } else if (resolvedUrl.startsWith("wren-table:")) {
         // Table links are handled by the widget click handler
       } else {

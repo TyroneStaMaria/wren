@@ -1,11 +1,23 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type ViewMode = 'list' | 'card';
+export type ViewMode = 'editorial' | 'list' | 'card';
 export type SortField = 'title' | 'dateAdded' | 'dateModified' | 'creator' | 'year' | 'itemType';
 export type SortDirection = 'asc' | 'desc';
 export type LibraryLayout = 'normal' | 'stacked';
 export type InfoPanePosition = 'side' | 'bottom';
+export type ActiveFilter =
+  | 'inbox'
+  | 'reading'
+  | 'read'
+  | 'archived'
+  | 'all'
+  | 'pdfs'
+  | 'notes'
+  | 'recent'
+  | 'untagged'
+  | 'duplicates'
+  | 'trash';
 
 // Column configuration for the table view
 export type ColumnId =
@@ -88,15 +100,8 @@ interface UIState {
   // Advanced Search dialog
   advancedSearchOpen: boolean;
 
-  // Claim Relations dialog
-  claimRelationsDialog: {
-    open: boolean;
-    entryId: number | null;
-    entryTitle: string;
-  };
-
   // Active filters
-  activeFilter: 'all' | 'pdfs' | 'notes' | 'recent' | 'untagged' | 'duplicates' | 'trash';
+  activeFilter: ActiveFilter;
 
   // Tag display settings
   hideImportedTags: boolean;
@@ -152,10 +157,6 @@ interface UIState {
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
 
-  // Claim Relations dialog actions
-  showClaimRelations: (entryId: number, entryTitle: string) => void;
-  hideClaimRelations: () => void;
-
   // Delete confirmation actions
   showDeleteConfirmation: (entryIds: number[], onConfirm: () => void) => void;
   hideDeleteConfirmation: () => void;
@@ -174,13 +175,17 @@ export const useUIStore = create<UIState>()(
       rightPaneWidth: 320,
       infoPanelHeight: 250,
       viewModeByFilter: {
-        all: 'list',
-        pdfs: 'list',
-        notes: 'list',
-        recent: 'list',
-        untagged: 'list',
-        duplicates: 'list',
-        trash: 'list',
+        inbox: 'editorial',
+        reading: 'editorial',
+        read: 'editorial',
+        archived: 'editorial',
+        all: 'editorial',
+        pdfs: 'editorial',
+        notes: 'editorial',
+        recent: 'editorial',
+        untagged: 'editorial',
+        duplicates: 'editorial',
+        trash: 'editorial',
       },
       sortField: 'dateAdded',
       sortDirection: 'desc',
@@ -201,11 +206,6 @@ export const useUIStore = create<UIState>()(
       tagManagementDialogOpen: false,
       collectionManagementDialogOpen: false,
       advancedSearchOpen: false,
-      claimRelationsDialog: {
-        open: false,
-        entryId: null,
-        entryTitle: '',
-      },
       activeFilter: 'all',
       hideImportedTags: true,
       sidebarCollapsed: false,
@@ -336,25 +336,6 @@ export const useUIStore = create<UIState>()(
       // Sidebar
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
-
-      showClaimRelations: (entryId, entryTitle) =>
-        set({
-          claimRelationsDialog: {
-            open: true,
-            entryId,
-            entryTitle,
-          },
-        }),
-
-
-      hideClaimRelations: () =>
-        set({
-          claimRelationsDialog: {
-            open: false,
-            entryId: null,
-            entryTitle: '',
-          },
-        }),
 
       showDeleteConfirmation: (entryIds, onConfirm) => {
         _deleteConfirmCallback = onConfirm;

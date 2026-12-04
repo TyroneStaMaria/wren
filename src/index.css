@@ -35,8 +35,9 @@
 }
 
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "SF Mono", Monaco, Inconsolata, "Fira Mono", "Droid Sans Mono", "Source Code Pro", monospace;
+  --font-serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
 }
 
 @utility prose {
@@ -169,62 +170,6 @@
   .scrollbar-hidden::-webkit-scrollbar {
     display: none;
   }
-}
-
-/* Gradient utilities for layout surfaces */
-.sidebar-gradient {
-  background: linear-gradient(180deg,
-    hsl(220 14% 96%) 0%,
-    hsl(220 12% 94%) 100%
-  );
-}
-.dark .sidebar-gradient {
-  background: linear-gradient(180deg,
-    hsl(0 0% 22%) 0%,
-    hsl(0 0% 19%) 100%
-  );
-}
-
-.titlebar-gradient {
-  background: linear-gradient(90deg,
-    hsl(220 14% 96%) 0%,
-    hsl(220 12% 97%) 50%,
-    hsl(220 14% 96%) 100%
-  );
-}
-.dark .titlebar-gradient {
-  background: linear-gradient(90deg,
-    hsl(0 0% 22%) 0%,
-    hsl(0 0% 24%) 50%,
-    hsl(0 0% 22%) 100%
-  );
-}
-
-.profilebar-gradient {
-  background: linear-gradient(180deg,
-    hsl(220 14% 95%) 0%,
-    hsl(220 12% 92%) 100%
-  );
-}
-.dark .profilebar-gradient {
-  background: linear-gradient(180deg,
-    hsl(0 0% 20%) 0%,
-    hsl(0 0% 17%) 100%
-  );
-}
-
-/* Right border that fades in below the traffic lights area */
-.profilebar-border-r::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 1px;
-  height: 100%;
-  background: linear-gradient(180deg, transparent 0%, transparent 40px, hsl(var(--sidebar-border)) 72px);
-}
-.dark .profilebar-border-r::after {
-  background: linear-gradient(180deg, transparent 0%, transparent 40px, hsl(var(--sidebar-border)) 72px);
 }
 
 /* Animation utilities */

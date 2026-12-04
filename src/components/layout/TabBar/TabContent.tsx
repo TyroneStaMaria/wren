@@ -26,6 +26,7 @@ function RenderTab({ tab, onViewStateChange }: { tab: Tab; onViewStateChange?: (
           attachmentId={tab.attachmentId}
           initialPdfPage={tab.data?.pdfPage as number | undefined}
           pdfPageRequestId={tab.data?.pdfPageRequestId as number | undefined}
+          initialPdfAnnotationKey={typeof tab.data?.pdfAnnotationKey === "string" ? tab.data.pdfAnnotationKey : undefined}
           initialHtmlScale={tab.data?.htmlScale as number | undefined}
           onViewStateChange={onViewStateChange}
         />
@@ -95,12 +96,15 @@ export function TabContent({ pane = "left" }: { pane?: "left" | "right" }) {
   const handleViewStateChange = useCallback(
     (state: Record<string, unknown>) => {
       if (currentActiveId) {
+        const data = useTabStore.getState().tabs.find((tab) => tab.id === currentActiveId)?.data;
+        const pageRequest = activeTab?.data?.pdfPageRequestId;
+        if (data?.pdfPageRequestId !== pageRequest) return;
         updateTab(currentActiveId, {
-          data: { ...activeTab?.data, ...state },
+          data: { ...data, ...state, pdfAnnotationKey: undefined, pdfPageRequestId: undefined },
         });
       }
     },
-    [currentActiveId, activeTab?.data, updateTab]
+    [currentActiveId, activeTab?.data?.pdfPageRequestId, updateTab]
   );
 
   if (!activeTab) {

@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback } from 'react';
-import { Trash2, ExternalLink, ScrollText, RefreshCw, Sparkles, CircleCheck, FolderOpen, Link } from 'lucide-react';
+import { Trash2, ExternalLink, ScrollText, RefreshCw, Cpu, CircleCheck, FolderOpen, Link } from 'lucide-react';
 import { type EntrySummary, type Attachment, useLibraryStore } from '@/stores/libraryStore';
 import { AttachmentIcon, getAttachmentIcon, getEntryTypeIcon } from '@/lib/icons';
 import { useUIStore, type SortField, type SortDirection } from '@/stores/uiStore';
@@ -244,12 +244,6 @@ export function EntryTable({
                     </div>
                   )}
                   <span className='font-medium truncate'>{entry.title}</span>
-                  {entry.hasExtractedText && (
-                    <span
-                      className={`h-2 w-2 rounded-full shrink-0 ${entry.ragIndexed ? 'bg-green-500/60' : 'bg-yellow-500/80'}`}
-                      title={entry.ragIndexed ? 'Indexed for AI search' : 'Not indexed for AI search'}
-                    />
-                  )}
                 </div>
               );
             },
@@ -380,7 +374,7 @@ export function EntryTable({
               <div className='flex items-center gap-2'>
                 <AttachmentIcon type={attachment.attachmentType} />
                 {attachment.attachmentType !== 'note' && attachment.hasParsedContent && (
-                  <span title='AI structured'><Sparkles className='h-3 w-3 text-muted-foreground/50 shrink-0' /></span>
+                  <span title='Structured text available'><Cpu className='h-3 w-3 text-muted-foreground/50 shrink-0' /></span>
                 )}
                 {attachment.attachmentType !== 'note' && !attachment.hasParsedContent && attachment.markdownPath && (
                   <span title='Text extracted'><ScrollText className='h-3 w-3 text-muted-foreground/50 shrink-0' /></span>
@@ -541,7 +535,7 @@ export function EntryTable({
                 View Extracted Text
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleParseAttachment}>
-                <Sparkles className='h-4 w-4 mr-2' />
+                <Cpu className='h-4 w-4 mr-2' />
                 Parse with AI
                 {contextMenuAttachment?.attachment.hasParsedContent && (
                   <CircleCheck className='h-4 w-4 ml-1 text-green-600' />

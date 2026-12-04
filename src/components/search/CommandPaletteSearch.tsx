@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import { Command } from "cmdk";
 import {
-  Search, Zap, Loader2, FileSearch, Sparkles, ChevronDown,
+  Search, Zap, Loader2, FileSearch, Compass, ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -29,7 +29,7 @@ export type QuickSearchScope = "title_creator_year" | "fields_tags";
 const searchModeConfig = {
   quick: { icon: Zap, label: "Quick", description: "Title search", hasScope: true },
   full: { icon: FileSearch, label: "Full", description: "Content search" },
-  semantic: { icon: Sparkles, label: "AI", description: "Semantic" },
+  semantic: { icon: Compass, label: "Semantic", description: "Semantic search" },
 };
 
 export function useSearchState(): SearchState {
@@ -131,7 +131,7 @@ export function SearchInput({ state }: SearchInputProps) {
       <Command.Input
         value={search}
         onValueChange={setSearch}
-        placeholder="Search entries, run commands..."
+        placeholder="Search papers, commands, or paste DOI / arXiv ID…"
         className="flex-1 text-base bg-transparent outline-hidden placeholder:text-muted-foreground/60"
         autoFocus
       />

@@ -1,3 +1,4 @@
+import { getReadingQuestions } from "./readingQuestions";
 import {
   ViewPlugin,
   EditorView,
@@ -255,12 +256,28 @@ const SLASH_COMMANDS: SlashCommand[] = [
     icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>`,
     category: "references",
     keywords: ["entry", "paper", "article", "reference", "cite", "link"],
-    action: (_view, from, to) => {
+    action: (view, from, to) => {
       window.dispatchEvent(
         new CustomEvent("wren:slash-search", {
-          detail: { type: "entry", replaceFrom: from, replaceTo: to },
+          detail: { type: "entry", replaceFrom: from, replaceTo: to, source: view },
         }),
       );
+    },
+  },
+  {
+    id: "link-question",
+    label: "Link to Research Question",
+    description: "Jump to a question heading in this note",
+    icon: "<strong>RQ</strong>",
+    category: "references",
+    keywords: ["rq", "question", "link"],
+    action: (view, from, to) => {
+      const code = getReadingQuestions(view.state.doc.toString())[0]?.code ?? "RQ1";
+      view.dispatch({
+        changes: { from, to, insert: `[[${code}]]` },
+        selection: { anchor: from + 2, head: from + 2 + code.length },
+      });
+      view.focus();
     },
   },
   {
@@ -270,10 +287,10 @@ const SLASH_COMMANDS: SlashCommand[] = [
     icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>`,
     category: "references",
     keywords: ["attachment", "pdf", "file", "document", "link"],
-    action: (_view, from, to) => {
+    action: (view, from, to) => {
       window.dispatchEvent(
         new CustomEvent("wren:slash-search", {
-          detail: { type: "attachment", replaceFrom: from, replaceTo: to },
+          detail: { type: "attachment", replaceFrom: from, replaceTo: to, source: view },
         }),
       );
     },
@@ -285,10 +302,10 @@ const SLASH_COMMANDS: SlashCommand[] = [
     icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
     category: "references",
     keywords: ["tag", "label", "category", "link"],
-    action: (_view, from, to) => {
+    action: (view, from, to) => {
       window.dispatchEvent(
         new CustomEvent("wren:slash-search", {
-          detail: { type: "tag", replaceFrom: from, replaceTo: to },
+          detail: { type: "tag", replaceFrom: from, replaceTo: to, source: view },
         }),
       );
     },
@@ -300,10 +317,10 @@ const SLASH_COMMANDS: SlashCommand[] = [
     icon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
     category: "references",
     keywords: ["collection", "folder", "group", "link"],
-    action: (_view, from, to) => {
+    action: (view, from, to) => {
       window.dispatchEvent(
         new CustomEvent("wren:slash-search", {
-          detail: { type: "collection", replaceFrom: from, replaceTo: to },
+          detail: { type: "collection", replaceFrom: from, replaceTo: to, source: view },
         }),
       );
     },
@@ -364,6 +381,17 @@ class SlashCommandPluginClass {
     } else if (update.docChanged) {
       if (lineText === "/" || /^\s*\/$/.test(lineText)) {
         this.activate(update.view, cursor - 1);
+      } else if (update.view.hasFocus && lineText.endsWith("[[")) {
+        const view = update.view;
+        queueMicrotask(() => {
+          if (!view.hasFocus || view.state.selection.main.head !== cursor ||
+              view.state.sliceDoc(cursor - 2, cursor) !== "[[") return;
+          window.dispatchEvent(
+            new CustomEvent("wren:slash-search", {
+              detail: { type: "entry", replaceFrom: cursor - 2, replaceTo: cursor, source: view },
+            }),
+          );
+        });
       }
     }
   }

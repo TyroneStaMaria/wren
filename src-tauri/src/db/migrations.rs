@@ -39,7 +39,57 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<()> {
     // Run incremental migrations for existing databases
     run_incremental_migrations(pool).await?;
 
+    migrate_reading_desk(pool).await?;
+
     tracing::info!("Database migrations complete");
+    Ok(())
+}
+
+async fn migrate_reading_desk(pool: &SqlitePool) -> Result<()> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info('entries')")
+        .fetch_all(&mut *tx)
+        .await?;
+    let backfill_pages = !columns.iter().any(|name| name == "total_pages");
+    for (column, definition) in [
+        ("reading_status", "TEXT NOT NULL DEFAULT 'inbox' CHECK(reading_status IN ('inbox', 'reading', 'read', 'archived'))"),
+        ("last_read_page", "INTEGER"),
+        ("total_pages", "INTEGER"),
+        ("last_opened_at", "TEXT"),
+        ("citekey", "TEXT"),
+    ] {
+        if !columns.iter().any(|name| name == column) {
+            sqlx::query(&format!("ALTER TABLE entries ADD COLUMN {column} {definition}"))
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    sqlx::query("CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_citekey ON entries(citekey COLLATE NOCASE)")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("CREATE INDEX IF NOT EXISTS idx_entries_reading_status ON entries(is_deleted, reading_status)")
+        .execute(&mut *tx)
+        .await?;
+
+    if backfill_pages {
+        sqlx::query(
+            "UPDATE entries AS e SET total_pages = (
+                SELECT a.page_count FROM attachments a
+                JOIN attachment_types at ON at.id = a.attachment_type_id
+                WHERE a.entry_id = e.id AND at.name = 'pdf' AND a.page_count > 0
+                ORDER BY a.id LIMIT 1
+             )",
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM entries WHERE citekey IS NULL ORDER BY id")
+        .fetch_all(&mut *tx)
+        .await?;
+    for id in ids {
+        super::citekeys::assign_citekey(&mut tx, id, None).await?;
+    }
+    tx.commit().await?;
     Ok(())
 }
 

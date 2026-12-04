@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BookOpen, FileSearch, Search, Sparkles, X } from "lucide-react";
+import { BookOpen, FileSearch, Search, Compass, X } from "lucide-react";
 import { isInActiveView } from "@/lib/isInActiveView";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -97,8 +97,8 @@ export function QuickSearchBar() {
             </SelectItem>
             <SelectItem value="ai">
               <span className="flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5" />
-                AI Search
+                <Compass className="h-3.5 w-3.5" />
+                Semantic Search
               </span>
             </SelectItem>
           </SelectContent>

@@ -15,6 +15,8 @@ pub struct BacklinkInfo {
     pub source_entry_key: String,
     #[serde(rename = "noteAttachmentId")]
     pub note_attachment_id: Option<i64>,
+    #[serde(rename = "noteTitle")]
+    pub note_title: Option<String>,
     pub context: Option<String>,
     #[serde(rename = "dateAdded")]
     pub date_added: String,
@@ -42,44 +44,78 @@ pub async fn get_entry_backlinks(
     state: State<'_, AppState>,
     entry_id: i64,
 ) -> Result<Vec<BacklinkInfo>, String> {
+    note_backlinks(&state.db, entry_id).await
+}
+
+async fn note_backlinks(db: &sqlx::SqlitePool, entry_id: i64) -> Result<Vec<BacklinkInfo>, String> {
+    use comrak::{Arena, Options, nodes::NodeValue, parse_document};
+    use std::collections::HashSet;
+
+    let entry_key: Option<String> = sqlx::query_scalar("SELECT key FROM entries WHERE id = ?")
+        .bind(entry_id)
+        .fetch_optional(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(entry_key) = entry_key else {
+        return Ok(Vec::new());
+    };
+    let direct = format!("wren-entry:{entry_id}");
+    let attachment_links: HashSet<String> =
+        sqlx::query_scalar::<_, i64>("SELECT id FROM attachments WHERE entry_id = ?")
+            .bind(entry_id)
+            .fetch_all(db)
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|id| format!("wren-attachment:{id}"))
+            .collect();
+
+    let entry_uri = format!("wren://select/library/items/{entry_key}");
+    let pdf_uri = format!("wren://open-pdf/library/items/{entry_key}/");
     let rows = sqlx::query(
-        r#"
-        SELECT
-            el.id,
-            el.source_entry_id,
-            e.title as source_entry_title,
-            e.key as source_entry_key,
-            el.context,
-            el.date_added,
-            (SELECT a.id FROM attachments a
-             WHERE a.entry_id = el.source_entry_id
-             AND a.attachment_type_id = (SELECT id FROM attachment_types WHERE name = 'note')
-             LIMIT 1) as note_attachment_id
-        FROM entry_links el
-        JOIN entries e ON e.id = el.source_entry_id
-        WHERE el.target_entry_id = ?
-        ORDER BY el.date_added DESC
-        "#,
+        "SELECT a.id, a.title AS note_title, a.entry_id AS source_entry_id, e.title, e.key,
+                a.date_modified, pc.structured_markdown
+         FROM parsed_content pc
+         JOIN attachments a ON a.id = pc.attachment_id
+         JOIN attachment_types at ON at.id = a.attachment_type_id
+         JOIN entries e ON e.id = a.entry_id
+         WHERE at.name = 'note' AND e.is_deleted = 0 AND e.id != ?
+           AND instr(pc.structured_markdown, 'wren') > 0
+         ORDER BY a.date_modified DESC, a.id DESC",
     )
     .bind(entry_id)
-    .fetch_all(&state.db)
+    .fetch_all(db)
     .await
-    .map_err(|e| format!("Failed to get backlinks: {}", e))?;
+    .map_err(|e| e.to_string())?;
 
-    let backlinks = rows
-        .iter()
-        .map(|row| BacklinkInfo {
-            id: row.get("id"),
-            source_entry_id: row.get("source_entry_id"),
-            source_entry_title: row.get("source_entry_title"),
-            source_entry_key: row.get("source_entry_key"),
-            note_attachment_id: row.get("note_attachment_id"),
-            context: row.get("context"),
-            date_added: row.get("date_added"),
+    Ok(rows
+        .into_iter()
+        .filter_map(|row| {
+            let markdown: String = row.get("structured_markdown");
+            let arena = Arena::new();
+            let document = parse_document(&arena, &markdown, &Options::default());
+            let has_link = document.descendants().any(|node| {
+                if let NodeValue::Link(link) = &node.data.borrow().value {
+                    link.url == direct
+                        || link.url == entry_uri
+                        || link.url.starts_with(&pdf_uri)
+                        || attachment_links.contains(&link.url)
+                } else {
+                    false
+                }
+            });
+            has_link.then(|| BacklinkInfo {
+                id: row.get("id"),
+                source_entry_id: row.get("source_entry_id"),
+                source_entry_title: row.get("title"),
+                source_entry_key: row.get("key"),
+                note_attachment_id: Some(row.get("id")),
+                note_title: row.get("note_title"),
+                context: None,
+                date_added: row.get("date_modified"),
+            })
         })
-        .collect();
-
-    Ok(backlinks)
+        .collect())
 }
 
 /// Sync entry links from a note's markdown content.

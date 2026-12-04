@@ -17,6 +17,8 @@ struct EntryRow {
     date: Option<String>,
     url: Option<String>,
     access_date: Option<String>,
+    citekey: Option<String>,
+    reading_status: String,
     date_added: String,
     date_modified: String,
 }
@@ -100,7 +102,7 @@ struct ParsedContentRow {
 pub async fn entry_to_json(pool: &SqlitePool, entry_id: i64) -> Result<EntryJson> {
     let entry: EntryRow = sqlx::query_as(
         "SELECT e.id, e.key, it.name as item_type, e.title, e.date, e.url, \
-         e.access_date, e.date_added, e.date_modified \
+         e.access_date, e.date_added, e.date_modified, e.citekey, e.reading_status \
          FROM entries e JOIN item_types it ON e.item_type_id = it.id WHERE e.id = ?",
     )
     .bind(entry_id)
@@ -249,6 +251,8 @@ pub async fn entry_to_json(pool: &SqlitePool, entry_id: i64) -> Result<EntryJson
         date: Timestamped::new(entry.date, modified.clone()),
         url: Timestamped::new(entry.url, modified.clone()),
         access_date: Timestamped::new(entry.access_date, modified.clone()),
+        citekey: entry.citekey.map(|key| Timestamped::new(key, modified.clone())),
+        reading_status: Some(Timestamped::new(entry.reading_status, modified.clone())),
         fields: fields_map,
         creators: Timestamped::new(creators_json, modified.clone()),
         tags: tags_map,

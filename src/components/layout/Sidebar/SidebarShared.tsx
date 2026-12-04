@@ -10,10 +10,18 @@ import { cn } from '@/lib/utils';
 
 export function getFilterTitle(filter: string): string {
   switch (filter) {
+    case 'inbox':
+      return 'Inbox';
+    case 'reading':
+      return 'Reading';
+    case 'read':
+      return 'Read';
+    case 'archived':
+      return 'Archive';
     case 'pdfs':
       return 'PDFs';
     case 'notes':
-      return 'Notes';
+      return 'Notebooks';
     case 'recent':
       return 'Recently Added';
     case 'untagged':
@@ -23,7 +31,7 @@ export function getFilterTitle(filter: string): string {
     case 'trash':
       return 'Trash';
     default:
-      return 'Library';
+      return 'All Papers';
   }
 }
 
@@ -49,16 +57,22 @@ export function SidebarItem({
       onClick={(e) => onClick?.(e)}
       onContextMenu={allowContextMenu ? undefined : (e) => e.preventDefault()}
       className={cn(
-        'flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-sm transition-colors select-none overflow-hidden',
+        'flex items-center gap-2 w-full px-2 py-1 rounded-md text-[13px] transition-colors select-none overflow-hidden',
         'hover:bg-sidebar-accent',
         active
           ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
           : 'text-sidebar-foreground/80',
       )}
     >
-      <span className='shrink-0 w-4 h-4'>{icon}</span>
+      <span className={cn('shrink-0 w-4 h-4 flex items-center justify-center', active ? 'text-primary' : 'text-muted-foreground')}>
+        {icon}
+      </span>
       <span className='flex-1 min-w-0 text-left truncate'>{label}</span>
-      {count !== undefined && <span className='shrink-0 text-xs text-muted-foreground'>{count}</span>}
+      {count !== undefined && count > 0 && (
+        <span className='shrink-0 text-[11px] font-mono tabular-nums text-muted-foreground'>
+          {count}
+        </span>
+      )}
     </button>
   );
 }

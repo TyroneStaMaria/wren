@@ -86,10 +86,29 @@ export interface CreatorInput {
   name?: string;
 }
 
+export type ReadingStatus = 'inbox' | 'reading' | 'read' | 'archived';
+
+export type CitationFormat =
+  | 'latex'
+  | 'pandoc'
+  | 'bibtex'
+  | 'apa'
+  | 'chicago'
+  | 'ieee'
+  | 'nature';
+
+export interface ReadingMetadata {
+  readingStatus?: ReadingStatus;
+  lastReadPage?: number | null;
+  totalPages?: number | null;
+  lastOpenedAt?: string | null;
+  citekey?: string | null;
+}
+
 /**
  * A library entry with dynamic fields
  */
-export interface Entry {
+export interface Entry extends ReadingMetadata {
   id: number;
   key: string;
   itemType: string;
@@ -103,14 +122,14 @@ export interface Entry {
   dateAdded: string;
   dateModified: string;
   tags: Tag[];
-  collections: string[];
+  collections: number[];
   attachments: Attachment[];
 }
 
 /**
  * Summary info for list views
  */
-export interface EntrySummary {
+export interface EntrySummary extends ReadingMetadata {
   id: number;
   key: string;
   itemType: string;
@@ -118,6 +137,9 @@ export interface EntrySummary {
   title: string;
   creatorsDisplay: string;
   year?: string;
+  venue?: string | null;
+  highlightCount?: number;
+  noteCount?: number;
   dateAdded: string;
   dateModified?: string;
   tags: Tag[];
@@ -154,6 +176,9 @@ export interface UpdateEntryInput {
   url?: string;
   creators?: CreatorInput[];
   fields?: Record<string, string>;
+  fieldPatch?: Record<string, string | null>;
+  readingStatus?: ReadingStatus;
+  citekey?: string;
 }
 
 // =====================================================

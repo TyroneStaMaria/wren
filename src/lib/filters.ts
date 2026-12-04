@@ -1,6 +1,16 @@
 import type { EntrySummary } from "@/stores/libraryStore";
 
-export type FilterType = "all" | "pdfs" | "notes" | "recent" | "untagged" | "trash";
+export type FilterType =
+  | "inbox"
+  | "reading"
+  | "read"
+  | "archived"
+  | "all"
+  | "pdfs"
+  | "notes"
+  | "recent"
+  | "untagged"
+  | "trash";
 
 /**
  * Filter entries based on filter type
@@ -10,14 +20,23 @@ export function filterEntriesByType(
   filterType: FilterType
 ): EntrySummary[] {
   switch (filterType) {
+    case "inbox":
+      return entries.filter((e) => (e.readingStatus ?? "inbox") === "inbox");
+    case "reading":
+      return entries.filter((e) => e.readingStatus === "reading");
+    case "read":
+      return entries.filter((e) => e.readingStatus === "read");
+    case "archived":
+      return entries.filter((e) => e.readingStatus === "archived");
     case "pdfs":
       return entries.filter((e) => e.hasPdf);
     case "notes":
       return entries.filter((e) => e.hasNote);
-    case "recent":
+    case "recent": {
       const weekAgo = new Date();
       weekAgo.setDate(weekAgo.getDate() - 7);
       return entries.filter((e) => new Date(e.dateAdded) > weekAgo);
+    }
     case "untagged":
       return entries.filter((e) => e.tags.length === 0);
     case "all":
@@ -37,9 +56,12 @@ export function filterEntriesBySearch(
   if (!searchQuery) return entries;
 
   const query = searchQuery.toLowerCase();
+  const citekeyQuery = query.replace(/^@+/, "");
   return entries.filter((entry) =>
     entry.title.toLowerCase().includes(query) ||
     (entry.creatorsDisplay?.toLowerCase().includes(query) ?? false) ||
+    (entry.venue?.toLowerCase().includes(query) ?? false) ||
+    (citekeyQuery.length > 0 && (entry.citekey?.toLowerCase().includes(citekeyQuery) ?? false)) ||
     entry.tags.some((tag) => tag.name.toLowerCase().includes(query)) ||
     (entry.year?.includes(query) ?? false)
   );

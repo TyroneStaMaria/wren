@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import {
   type GhostHighlight,
+  type PdfSelection,
   type ScaledPosition,
   type DrawingStroke,
   type ShapeData,
@@ -29,6 +30,7 @@ interface UsePDFAnnotationsOptions {
 
 export function usePDFAnnotations({ attachmentId, toolMode }: UsePDFAnnotationsOptions) {
   const [highlights, setHighlights] = useState<AppHighlight[]>([]);
+  const [annotationsLoaded, setAnnotationsLoaded] = useState(false);
   const [highlightColor, setHighlightColor] = useState(DEFAULT_TEXT_HIGHLIGHT_COLOR);
   const [areaHighlightColor, setAreaHighlightColor] = useState(DEFAULT_AREA_HIGHLIGHT_COLOR);
   const [drawingColor, setDrawingColor] = useState("#000000");
@@ -44,6 +46,8 @@ export function usePDFAnnotations({ attachmentId, toolMode }: UsePDFAnnotationsO
       setHighlights(appHighlights);
     } catch {
       // Failed to load annotations
+    } finally {
+      setAnnotationsLoaded(true);
     }
   }, [attachmentId]);
 
@@ -62,14 +66,18 @@ export function usePDFAnnotations({ attachmentId, toolMode }: UsePDFAnnotationsO
     return () => window.removeEventListener("wren:annotations-changed", handler);
   }, [attachmentId, loadAnnotations]);
 
-  const handleSelection = useCallback(
-    (selection: GhostHighlight & { makeGhostHighlight: () => GhostHighlight }) => {
+  const createHighlightFromSelection = useCallback(
+    async (
+      selection: Pick<PdfSelection, "position" | "content" | "type">,
+      options?: { color?: string; comment?: string },
+    ): Promise<AppHighlight | null> => {
       const { position, content, type } = selection;
       const tempId = getNextId();
 
       const isArea = type === "area" || toolMode === "area";
       const highlightType = isArea ? "area" : "text";
-      const nextColor = isArea ? areaHighlightColor : highlightColor;
+      const nextColor = options?.color ?? (isArea ? areaHighlightColor : highlightColor);
+      const trimmedComment = options?.comment?.trim() || undefined;
 
       const optimisticHighlight: AppHighlight = {
         id: tempId,
@@ -78,32 +86,45 @@ export function usePDFAnnotations({ attachmentId, toolMode }: UsePDFAnnotationsO
         content,
         highlightColor: nextColor,
         selectedText: content?.text,
+        comment: trimmedComment,
       };
 
       setHighlights((prev) => [...prev, optimisticHighlight]);
 
-      (async () => {
-        try {
-          const annotation = await createAnnotation({
-            attachmentId: parseInt(attachmentId, 10),
-            annotationType: highlightType,
-            pageNumber: position.boundingRect.pageNumber,
-            positionJson: JSON.stringify(position),
-            selectedText: content?.text,
-            color: nextColor,
-          });
+      try {
+        const annotation = await createAnnotation({
+          attachmentId: parseInt(attachmentId, 10),
+          annotationType: highlightType,
+          pageNumber: position.boundingRect.pageNumber,
+          positionJson: JSON.stringify(position),
+          selectedText: content?.text,
+          comment: trimmedComment,
+          color: nextColor,
+        });
 
-          setHighlights((prev) =>
-            prev.map((h) =>
-              h.id === tempId ? { ...h, id: String(annotation.id) } : h
-            )
-          );
-        } catch {
-          setHighlights((prev) => prev.filter((h) => h.id !== tempId));
-        }
-      })();
+        const persistedHighlight: AppHighlight = {
+          ...optimisticHighlight,
+          id: String(annotation.id),
+          dbKey: annotation.key,
+        };
+
+        setHighlights((prev) =>
+          prev.map((h) => (h.id === tempId ? persistedHighlight : h))
+        );
+        return persistedHighlight;
+      } catch {
+        setHighlights((prev) => prev.filter((h) => h.id !== tempId));
+        return null;
+      }
     },
     [attachmentId, areaHighlightColor, highlightColor, toolMode]
+  );
+
+  const handleSelection = useCallback(
+    (selection: GhostHighlight & { makeGhostHighlight: () => GhostHighlight }) => {
+      void createHighlightFromSelection(selection);
+    },
+    [createHighlightFromSelection]
   );
 
   const handleFreetextClick = useCallback(
@@ -237,6 +258,32 @@ export function usePDFAnnotations({ attachmentId, toolMode }: UsePDFAnnotationsO
     [attachmentId]
   );
 
+  const handleCommentChange = useCallback(
+    async (highlightId: string, comment: string) => {
+      const normalized = comment.trim();
+      setHighlights((prev) =>
+        prev.map((h) =>
+          h.id === highlightId ? { ...h, comment: normalized || undefined } : h
+        )
+      );
+
+      if (highlightId.startsWith("temp-")) {
+        return;
+      }
+
+      try {
+        await updateAnnotation(
+          parseInt(highlightId, 10),
+          { comment: normalized },
+          parseInt(attachmentId, 10),
+        );
+      } catch {
+        // Failed to update comment in DB
+      }
+    },
+    [attachmentId]
+  );
+
   const handleEdit = useCallback(
     async (highlightId: string, edit: Partial<AppHighlight>) => {
       setHighlights((prev) =>
@@ -312,6 +359,7 @@ export function usePDFAnnotations({ attachmentId, toolMode }: UsePDFAnnotationsO
   }, [attachmentId]);
 
   return {
+    annotationsLoaded,
     highlights,
     highlightColor,
     setHighlightColor,
@@ -322,10 +370,12 @@ export function usePDFAnnotations({ attachmentId, toolMode }: UsePDFAnnotationsO
     shapeColor,
     setShapeColor,
     handleSelection,
+    createHighlightFromSelection,
     handleFreetextClick,
     handleDrawingComplete,
     handleShapeComplete,
     handleColorChange,
+    handleCommentChange,
     handleEdit,
     handleDelete,
   };

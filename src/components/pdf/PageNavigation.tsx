@@ -29,6 +29,7 @@ export function PageNavigation({
         size="icon"
         className="h-7 w-7"
         onClick={onPrevPage}
+        aria-label="Previous page"
         disabled={currentPage <= 1}
       >
         <ChevronLeft className="h-4 w-4" />
@@ -37,6 +38,7 @@ export function PageNavigation({
       <div className="flex items-center gap-1 text-sm">
         <Input
           type="number"
+          aria-label="Page number"
           min={1}
           max={totalPages}
           value={currentPage}
@@ -58,6 +60,7 @@ export function PageNavigation({
         size="icon"
         className="h-7 w-7"
         onClick={onNextPage}
+        aria-label="Next page"
         disabled={currentPage >= totalPages}
       >
         <ChevronRight className="h-4 w-4" />

@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   Settings,
   FolderOpen,
-  Sparkles,
+  Search,
   Keyboard,
   Info,
   Globe,
@@ -35,7 +35,7 @@ const sections: { id: SettingsSection; label: string; icon: React.ReactNode }[] 
   { id: "general", label: "General", icon: <Settings className="h-4 w-4" /> },
   { id: "storage", label: "Storage", icon: <FolderOpen className="h-4 w-4" /> },
   { id: "sync", label: "Sync", icon: <Cloud className="h-4 w-4" /> },
-  { id: "ai-search", label: "AI & Search", icon: <Sparkles className="h-4 w-4" /> },
+  { id: "ai-search", label: "AI & Search", icon: <Search className="h-4 w-4" /> },
   { id: "connector", label: "Connector", icon: <Globe className="h-4 w-4" /> },
   { id: "shortcuts", label: "Shortcuts", icon: <Keyboard className="h-4 w-4" /> },
   { id: "about", label: "About", icon: <Info className="h-4 w-4" /> },

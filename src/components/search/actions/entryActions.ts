@@ -35,9 +35,7 @@ import {
 import { toast } from "@/stores/toastStore";
 import type { EntrySummary, Collection, Tag as TagType } from "@/services/tauri";
 import type { Tab } from "@/stores/tabStore";
-import type { ViewMode } from "@/stores/uiStore";
-
-type ActiveFilter = 'all' | 'pdfs' | 'notes' | 'recent' | 'untagged' | 'duplicates' | 'trash';
+import type { ActiveFilter, ViewMode } from "@/stores/uiStore";
 
 interface EntryActionDeps {
   setCommandPaletteOpen: (open: boolean) => void;

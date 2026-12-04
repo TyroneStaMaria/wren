@@ -79,10 +79,11 @@ export function CollectionItem({
           <div className='w-full overflow-hidden'>
             <SidebarItem
               icon={
-                <FolderOpen
-                  className='h-4 w-4'
-                  fill={collection.color || 'transparent'}
-                  stroke={collection.color || 'currentColor'}
+                <span
+                  className='h-2 w-2 rounded-full shrink-0'
+                  style={{
+                    backgroundColor: collection.color || 'hsl(var(--muted-foreground))',
+                  }}
                 />
               }
               label={collection.name}

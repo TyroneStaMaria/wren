@@ -2,11 +2,8 @@ import { useState, useCallback, useRef, useEffect, type MutableRefObject } from 
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { toast } from "@/stores/toastStore";
 import type { PdfHighlighterUtils, PdfScaleValue } from "@/components/pdf/pdfjs";
-import type { ToolMode } from "./usePDFAnnotations";
 import { usePDFSearch } from "./usePDFSearch";
 import { usePDFInteractions } from "./usePDFInteractions";
-
-type ViewerMode = "pan" | "edit";
 
 interface UsePDFNavigationOptions {
   filePath: string;
@@ -14,10 +11,7 @@ interface UsePDFNavigationOptions {
   pageRequestId?: number;
   pdfHighlighterUtilsRef: MutableRefObject<PdfHighlighterUtils | null>;
   containerRef: MutableRefObject<HTMLDivElement | null>;
-  mode: ViewerMode;
-  toolMode: ToolMode;
-  setToolMode: (toolMode: ToolMode) => void;
-  handleModeChange: (mode: ViewerMode) => void;
+  onToggleMarkup: () => void;
   onViewStateChange?: (state: { page: number; scale: number }) => void;
 }
 
@@ -27,8 +21,7 @@ export function usePDFNavigation({
   pageRequestId,
   pdfHighlighterUtilsRef,
   containerRef,
-  mode,
-  handleModeChange,
+  onToggleMarkup,
 }: UsePDFNavigationOptions) {
   const [scale, setScale] = useState<PdfScaleValue | undefined>(undefined);
   const [displayScale, setDisplayScale] = useState<number>(1);
@@ -96,13 +89,16 @@ export function usePDFNavigation({
   }, [pdfHighlighterUtilsRef]);
 
   // Navigate to initialPage on first load, or when a new page request arrives
-  // (deep link with a unique pageRequestId).
+  // (deep link or quote anchor with a unique pageRequestId).
+  const initialNavigationDone = useRef(false);
   const lastHandledRequestRef = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!viewerReady || initialPage == null || initialPage <= 1) return;
+    if (!viewerReady || initialPage == null || initialPage < 1) return;
+    if (pageRequestId == null && initialNavigationDone.current) return;
     // Skip if we already handled this exact request
     if (pageRequestId != null && pageRequestId === lastHandledRequestRef.current) return;
     lastHandledRequestRef.current = pageRequestId;
+    initialNavigationDone.current = true;
     goToPage(initialPage);
   }, [viewerReady, initialPage, pageRequestId, goToPage]);
 
@@ -207,14 +203,13 @@ export function usePDFNavigation({
   usePDFInteractions({
     pdfHighlighterUtilsRef,
     containerRef,
-    mode,
     viewerReady,
     zoomIn,
     zoomOut,
     fitWidth,
     fitPage,
     handlePrint,
-    handleModeChange,
+    onToggleMarkup,
     filePath,
   });
 

@@ -1,5 +1,4 @@
 import {
-  Highlighter,
   ChevronDown,
   MessageSquareText,
   Square,
@@ -18,32 +17,19 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-
-const HIGHLIGHT_COLORS = [
-  { name: "Yellow", value: "#FFE28F" },
-  { name: "Red", value: "#FF8A8A" },
-  { name: "Green", value: "#A8E6A1" },
-  { name: "Blue", value: "#8EC8FF" },
-  { name: "Purple", value: "#D8B4FE" },
-  { name: "Orange", value: "#FFBD70" },
-];
+import { SCHOLARLY_HIGHLIGHT_COLORS, type ToolMode } from "./pdfAnnotationUtils";
 
 const STROKE_COLORS = [
-  { name: "Black", value: "#000000" },
-  { name: "Red", value: "#EF4444" },
-  { name: "Blue", value: "#3B82F6" },
-  { name: "Green", value: "#22C55E" },
-  { name: "Purple", value: "#A855F7" },
-  { name: "Orange", value: "#F97316" },
+  { name: "Ink", value: "#1F2430" },
+  { name: "Terracotta", value: "#C25E44" },
+  { name: "Indigo", value: "#4F5BD5" },
+  { name: "Sage", value: "#4E8254" },
+  { name: "Slate", value: "#64748B" },
 ];
-
-type ToolMode = "highlight" | "area" | "freetext" | "drawing" | "rectangle" | null;
 
 interface EditToolbarProps {
   toolMode: ToolMode;
   onToolModeChange: (mode: ToolMode) => void;
-  highlightColor: string;
-  onColorChange: (color: string) => void;
   areaHighlightColor: string;
   onAreaColorChange: (color: string) => void;
   drawingColor: string;
@@ -62,7 +48,7 @@ function ColorDropdown({ colors, selectedColor, onColorChange }: ColorDropdownPr
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-7 w-5 px-0">
+        <Button variant="ghost" size="icon" className="h-6 w-4 px-0">
           <ChevronDown className="h-3 w-3" />
         </Button>
       </DropdownMenuTrigger>
@@ -71,8 +57,9 @@ function ColorDropdown({ colors, selectedColor, onColorChange }: ColorDropdownPr
           {colors.map((color) => (
             <button
               key={color.value}
+              type="button"
               className={cn(
-                "w-6 h-6 rounded-full transition-transform hover:scale-110",
+                "h-5 w-5 rounded-full border border-black/15 transition-transform hover:scale-110",
                 selectedColor === color.value && "ring-2 ring-foreground ring-offset-1"
               )}
               style={{ backgroundColor: color.value }}
@@ -89,8 +76,6 @@ function ColorDropdown({ colors, selectedColor, onColorChange }: ColorDropdownPr
 export function EditToolbar({
   toolMode,
   onToolModeChange,
-  highlightColor,
-  onColorChange,
   areaHighlightColor,
   onAreaColorChange,
   drawingColor,
@@ -99,91 +84,68 @@ export function EditToolbar({
   onShapeColorChange,
 }: EditToolbarProps) {
   return (
-    <div className="flex items-center justify-center gap-1 px-3 py-1.5 border-t bg-muted/30">
+    <div className="flex h-8 items-center justify-center gap-1 border-t bg-muted/30 px-3">
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
-            className={cn("h-7 w-7 relative", toolMode === "highlight" && "bg-accent")}
-            onClick={() => onToolModeChange(toolMode === "highlight" ? null : "highlight")}
-          >
-            <Highlighter className="h-4 w-4" />
-            <span
-              className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-4 h-1 rounded-full"
-              style={{ backgroundColor: highlightColor }}
-            />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Text Highlight</TooltipContent>
-      </Tooltip>
-
-      <ColorDropdown
-        colors={HIGHLIGHT_COLORS}
-        selectedColor={highlightColor}
-        onColorChange={onColorChange}
-      />
-
-      <div className="w-px h-4 bg-border mx-1" />
-
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn("h-7 w-7 relative", toolMode === "area" && "bg-accent")}
+            size="sm"
+            className={cn("h-6 gap-1 px-2 text-xs relative", toolMode === "area" && "bg-accent text-accent-foreground")}
             onClick={() => onToolModeChange(toolMode === "area" ? null : "area")}
           >
-            <BoxSelect className="h-4 w-4" />
+            <BoxSelect className="h-3.5 w-3.5" />
+            <span>Area</span>
             <span
-              className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-4 h-1 rounded-full"
+              className="h-2 w-2 rounded-full border border-black/15"
               style={{ backgroundColor: areaHighlightColor }}
             />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Area Highlight</TooltipContent>
+        <TooltipContent>Select an area</TooltipContent>
       </Tooltip>
 
       <ColorDropdown
-        colors={HIGHLIGHT_COLORS}
+        colors={SCHOLARLY_HIGHLIGHT_COLORS}
         selectedColor={areaHighlightColor}
         onColorChange={onAreaColorChange}
       />
 
-      <div className="w-px h-4 bg-border mx-1" />
+      <div className="mx-1 h-3.5 w-px bg-border" />
 
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
-            className={cn("h-7 w-7", toolMode === "freetext" && "bg-accent")}
+            size="sm"
+            className={cn("h-6 gap-1 px-2 text-xs", toolMode === "freetext" && "bg-accent text-accent-foreground")}
             onClick={() => onToolModeChange(toolMode === "freetext" ? null : "freetext")}
           >
-            <MessageSquareText className="h-4 w-4" />
+            <MessageSquareText className="h-3.5 w-3.5" />
+            <span>Note</span>
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Add Note</TooltipContent>
+        <TooltipContent>Place a text note</TooltipContent>
       </Tooltip>
 
-      <div className="w-px h-4 bg-border mx-1" />
+      <div className="mx-1 h-3.5 w-px bg-border" />
 
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
-            className={cn("h-7 w-7 relative", toolMode === "rectangle" && "bg-accent")}
+            size="sm"
+            className={cn("h-6 gap-1 px-2 text-xs", toolMode === "rectangle" && "bg-accent text-accent-foreground")}
             onClick={() => onToolModeChange(toolMode === "rectangle" ? null : "rectangle")}
           >
-            <Square className="h-4 w-4" />
+            <Square className="h-3.5 w-3.5" />
+            <span>Box</span>
             <span
-              className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-4 h-1 rounded-full"
+              className="h-2 w-2 rounded-full border border-black/15"
               style={{ backgroundColor: shapeColor }}
             />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Draw Rectangle</TooltipContent>
+        <TooltipContent>Draw a rectangle</TooltipContent>
       </Tooltip>
 
       <ColorDropdown
@@ -192,24 +154,25 @@ export function EditToolbar({
         onColorChange={onShapeColorChange}
       />
 
-      <div className="w-px h-4 bg-border mx-1" />
+      <div className="mx-1 h-3.5 w-px bg-border" />
 
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
-            className={cn("h-7 w-7 relative", toolMode === "drawing" && "bg-accent")}
+            size="sm"
+            className={cn("h-6 gap-1 px-2 text-xs", toolMode === "drawing" && "bg-accent text-accent-foreground")}
             onClick={() => onToolModeChange(toolMode === "drawing" ? null : "drawing")}
           >
-            <Pencil className="h-4 w-4" />
+            <Pencil className="h-3.5 w-3.5" />
+            <span>Draw</span>
             <span
-              className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-4 h-1 rounded-full"
+              className="h-2 w-2 rounded-full border border-black/15"
               style={{ backgroundColor: drawingColor }}
             />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Free Draw</TooltipContent>
+        <TooltipContent>Draw freehand</TooltipContent>
       </Tooltip>
 
       <ColorDropdown

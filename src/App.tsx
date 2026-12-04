@@ -11,7 +11,18 @@ import { useTabStore } from "@/stores/tabStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useLibraryStore } from "@/stores/libraryStore";
 import { toast } from "@/stores/toastStore";
-import { getEntry, getAttachment } from "@/services/tauri";
+import { getEntries, getEntry, getAttachment } from "@/services/tauri";
+import type { ParsedPdfLink } from "@/lib/wrenLinks";
+
+function openLinkedPdf(entryId: number, title: string, attachmentId: number, page?: number, annotationKey?: string) {
+  useTabStore.getState().openTab({
+    type: "entry",
+    title,
+    entryId: String(entryId),
+    attachmentId: String(attachmentId),
+    data: { pdfPage: page, pdfAnnotationKey: annotationKey, pdfPageRequestId: Date.now() },
+  });
+}
 
 function AppShell() {
   const { theme, showWelcomeOnStartup } = useSettingsStore();
@@ -114,17 +125,49 @@ function AppShell() {
       useLibraryStore.getState().setActiveCollection(collectionId);
     };
 
+    const handleOpenEntryKey = async (e: Event) => {
+      try {
+        const { entryKey } = (e as CustomEvent<{ entryKey: string }>).detail;
+        const entry = (await getEntries()).find((item) => item.key === entryKey);
+        if (!entry) throw new Error("Paper not found.");
+        openTab({ type: "entry", title: entry.title, entryId: String(entry.id) });
+      } catch {
+        toast.error("Could not open linked paper.");
+      }
+    };
+
+    const handleJumpAnchor = async (e: Event) => {
+      if (e.defaultPrevented) return;
+      try {
+        const { entryKey, attachmentKey, page, annotationKey } = (e as CustomEvent<ParsedPdfLink>).detail;
+        const match = (await getEntries()).find((item) => item.key === entryKey);
+        if (!match) throw new Error("Paper not found.");
+        const entry = await getEntry(match.id);
+        const attachment = entry.attachments.find((item) => item.key === attachmentKey && item.attachmentType === "pdf");
+        if (!attachment) throw new Error("PDF not found.");
+        openLinkedPdf(entry.id, entry.title, attachment.id, page, annotationKey);
+      } catch {
+        toast.error("Could not open linked PDF.");
+      }
+    };
+
     window.addEventListener("wren:open-entry", handleOpenEntry);
     window.addEventListener("wren:open-attachment", handleOpenAttachment);
     window.addEventListener("wren:navigate-tag", handleNavigateTag);
     window.addEventListener("wren:navigate-collection", handleNavigateCollection);
+    window.addEventListener("wren:open-entry-key", handleOpenEntryKey);
+    // Run after the active reader has had a chance to handle a same-PDF link.
+    const onJumpAnchor = (event: Event) => queueMicrotask(() => void handleJumpAnchor(event));
+    window.addEventListener("wren:jump-to-pdf-anchor", onJumpAnchor);
     return () => {
       window.removeEventListener("wren:open-entry", handleOpenEntry);
       window.removeEventListener("wren:open-attachment", handleOpenAttachment);
       window.removeEventListener("wren:navigate-tag", handleNavigateTag);
       window.removeEventListener("wren:navigate-collection", handleNavigateCollection);
+      window.removeEventListener("wren:open-entry-key", handleOpenEntryKey);
+      window.removeEventListener("wren:jump-to-pdf-anchor", onJumpAnchor);
     };
-  }, []);
+  }, [openTab]);
 
   // Deep link event listeners (wren:// URL scheme)
   useEffect(() => {
@@ -148,14 +191,8 @@ function AppShell() {
       page: number | null;
       annotationKey: string | null;
     }>("deep-link:open-pdf", (event) => {
-      const { entryId, title, attachmentId, page } = event.payload;
-      useTabStore.getState().openTab({
-        type: "entry",
-        title,
-        entryId: String(entryId),
-        attachmentId: String(attachmentId),
-        data: page ? { pdfPage: page, pdfPageRequestId: Date.now() } : undefined,
-      });
+      const { entryId, title, attachmentId, page, annotationKey } = event.payload;
+      openLinkedPdf(entryId, title, attachmentId, page ?? undefined, annotationKey ?? undefined);
     });
 
     const unlistenError = listen<{ message: string }>(

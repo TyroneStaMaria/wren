@@ -12,6 +12,8 @@ interface PDFLeftPanelProps {
   setLeftPanelTab: (tab: LeftPanelTab) => void;
   annotations: AppHighlight[];
   onAnnotationClick: (id: string, page: number) => void;
+  onQuoteToNote?: (payload: { text: string; page: number; annotationKey?: string }) => void;
+  onAskCompanion?: (payload: { text: string; page: number; annotationKey?: string }) => void;
   onDelete: (id: string) => void;
   pdfDocument: PDFDocumentProxy;
   goToPage: (page: number) => void;
@@ -27,6 +29,8 @@ export function PDFLeftPanel({
   setLeftPanelTab,
   annotations,
   onAnnotationClick,
+  onQuoteToNote,
+  onAskCompanion,
   onDelete,
   pdfDocument,
   goToPage,
@@ -76,6 +80,8 @@ export function PDFLeftPanel({
           <AnnotationPanel
             annotations={annotations}
             onAnnotationClick={onAnnotationClick}
+            onQuoteToNote={onQuoteToNote}
+            onAskCompanion={onAskCompanion}
             onDelete={onDelete}
             entryKey={entryKey}
             attachmentKey={attachmentKey}

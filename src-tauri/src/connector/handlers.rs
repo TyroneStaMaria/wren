@@ -307,6 +307,10 @@ async fn save_single_item(
         .await;
     }
 
+    crate::db::citekeys::assign_for_import(&state.db, entry_id, None)
+        .await
+        .map_err(|e| e.to_string())?;
+
     // Refresh FTS
     if let Err(e) = refresh_entry_fts(&state.db, entry_id).await {
         tracing::warn!("Failed to refresh entries_fts for entry {}: {}", entry_id, e);

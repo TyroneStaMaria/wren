@@ -399,22 +399,22 @@ export function EditorToolbar({
     const handleLinkEntry = () => {
       if (!v) return;
       const cursor = v.state.selection.main.head;
-      window.dispatchEvent(new CustomEvent("wren:slash-search", { detail: { type: "entry", replaceFrom: cursor, replaceTo: cursor } }));
+      window.dispatchEvent(new CustomEvent("wren:slash-search", { detail: { type: "entry", replaceFrom: cursor, replaceTo: cursor, source: v } }));
     };
     const handleLinkTag = () => {
       if (!v) return;
       const cursor = v.state.selection.main.head;
-      window.dispatchEvent(new CustomEvent("wren:slash-search", { detail: { type: "tag", replaceFrom: cursor, replaceTo: cursor } }));
+      window.dispatchEvent(new CustomEvent("wren:slash-search", { detail: { type: "tag", replaceFrom: cursor, replaceTo: cursor, source: v } }));
     };
     const handleLinkAttachment = () => {
       if (!v) return;
       const cursor = v.state.selection.main.head;
-      window.dispatchEvent(new CustomEvent("wren:slash-search", { detail: { type: "attachment", replaceFrom: cursor, replaceTo: cursor } }));
+      window.dispatchEvent(new CustomEvent("wren:slash-search", { detail: { type: "attachment", replaceFrom: cursor, replaceTo: cursor, source: v } }));
     };
     const handleLinkCollection = () => {
       if (!v) return;
       const cursor = v.state.selection.main.head;
-      window.dispatchEvent(new CustomEvent("wren:slash-search", { detail: { type: "collection", replaceFrom: cursor, replaceTo: cursor } }));
+      window.dispatchEvent(new CustomEvent("wren:slash-search", { detail: { type: "collection", replaceFrom: cursor, replaceTo: cursor, source: v } }));
     };
 
     const events: [string, () => void][] = [

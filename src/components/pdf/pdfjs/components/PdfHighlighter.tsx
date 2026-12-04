@@ -106,11 +106,8 @@ export const PdfHighlighter = ({
   const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const viewerRef = useRef<InstanceType<typeof TPDFViewer> | null>(null);
 
-  // Rendering (needs to be created first for handleScroll dependency)
-  const { renderHighlightLayers } = createHighlightRendering({
-    viewerRef, highlightBindingsRef, ghostHighlightRef, scrolledToHighlightIdRef,
-    highlights, pdfDocument, pdfHighlighterUtils: null!, children,
-  });
+  const renderLayersRef = useRef(() => {});
+  const renderHighlightLayers = () => renderLayersRef.current();
 
   // Utils
   const handleScrollForUtils = () => {
@@ -128,10 +125,12 @@ export const PdfHighlighter = ({
       handleScroll: handleScrollForUtils,
     });
 
-  // Re-create rendering with actual utils
   const rendering = createHighlightRendering({
     viewerRef, highlightBindingsRef, ghostHighlightRef, scrolledToHighlightIdRef,
     highlights, pdfDocument, pdfHighlighterUtils, children,
+  });
+  useLayoutEffect(() => {
+    renderLayersRef.current = rendering.renderHighlightLayers;
   });
 
   // Events

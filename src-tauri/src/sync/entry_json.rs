@@ -184,6 +184,10 @@ pub struct EntryJson {
     pub date: Timestamped<Option<String>>,
     pub url: Timestamped<Option<String>>,
     pub access_date: Timestamped<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub citekey: Option<Timestamped<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_status: Option<Timestamped<String>>,
 
     /// Dynamic EAV fields (DOI, abstractNote, volume, etc.)
     #[serde(default)]
@@ -274,6 +278,8 @@ mod tests {
             title: Timestamped::new("Test Paper".to_string(), now.clone()),
             date: Timestamped::new(Some("2024-01-15".to_string()), now.clone()),
             url: Timestamped::new(None, now.clone()),
+            citekey: None,
+            reading_status: None,
             access_date: Timestamped::new(None, now.clone()),
             fields: {
                 let mut m = HashMap::new();

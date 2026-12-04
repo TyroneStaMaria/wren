@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { BookmarkX } from 'lucide-react';
-import { IconSearch } from '@tabler/icons-react';
+import { BookmarkX, Search } from 'lucide-react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -107,7 +106,7 @@ export function SavedSearchesSection() {
 
   return (
     <>
-      <CollapsibleSection title='Smart Filters'>
+      <CollapsibleSection title='Smart Filters' defaultOpen={false}>
         <FilterItemWithExportMenu filterType='recent' fileName='recently-added' label='Export Recent'>
           <SidebarItem
             icon={<sidebarIcons.recent className='h-4 w-4' />}
@@ -140,7 +139,7 @@ export function SavedSearchesSection() {
             <ContextMenuTrigger asChild>
               <div className='w-full overflow-hidden'>
                 <SidebarItem
-                  icon={<IconSearch className='h-4 w-4 text-blue-500' />}
+                  icon={<Search className='h-3.5 w-3.5' />}
                   label={search.name}
                   active={activeSavedSearchId === search.id}
                   onClick={() => handleSavedSearchSelect(search.id, search.name)}

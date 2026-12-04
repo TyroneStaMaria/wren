@@ -266,8 +266,7 @@ pub fn extract_year(date: &str) -> Option<String> {
     }
 
     // If date starts with year (YYYY-MM-DD format)
-    if date.len() >= 4 {
-        let first_four = &date[..4];
+    if let Some(first_four) = date.get(..4) {
         if let Ok(year) = first_four.parse::<u32>()
             && (1000..=2100).contains(&year) {
                 return Some(first_four.to_string());

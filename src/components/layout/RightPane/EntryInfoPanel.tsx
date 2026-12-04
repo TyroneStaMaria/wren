@@ -11,28 +11,41 @@ import {
   Users,
   Copy,
   Check,
-  Pencil,
   X,
-  Save,
-  Trash2,
-  Sparkles,
+  Plus,
+  Cpu,
   Network,
   CheckCircle2,
   AlertTriangle,
+  ChevronDown,
 } from "lucide-react";
 import { AttachmentIcon } from "@/lib/icons";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { InfoSection } from "./InfoSection";
 import { useLibraryStore, type EntrySummary } from "@/stores/libraryStore";
 import { useTabStore } from "@/stores/tabStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useSchemaStore } from "@/stores/schemaStore";
-import { formatDate } from "@/lib/utils";
+import { formatDate, cn } from "@/lib/utils";
 import {
   getEntry,
   updateEntry,
+  formatCitation,
   addEntryTag,
   removeEntryTag,
   addEntryToCollection,
@@ -43,175 +56,343 @@ import {
   type Entry as TauriEntry,
   type Creator,
   type BacklinkInfo,
+  type CitationFormat,
+  type ReadingStatus,
+  type UpdateEntryInput,
 } from "@/services/tauri";
-import { openFileWithDefaultApp, getLibraryPath, parseDocument } from "@/services/tauri/commands";
+import {
+  openFileWithDefaultApp,
+  getLibraryPath,
+  parseDocument,
+} from "@/services/tauri/commands";
 import type { ItemTypeInfo } from "@/types/schema";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { buildEntryLink, buildPdfLink } from "@/lib/wrenLinks";
 
 interface EntryInfoPanelProps {
   entry: EntrySummary;
+  children?: React.ReactNode;
 }
 
-export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
-  const { collections, setTags, setCollections, entryVersion, invalidateEntry, invalidateAttachments, refreshLibrary } = useLibraryStore();
+const READING_STATUSES: { value: ReadingStatus; label: string }[] = [
+  { value: "inbox", label: "Inbox" },
+  { value: "reading", label: "Reading" },
+  { value: "read", label: "Read" },
+  { value: "archived", label: "Archived" },
+];
+
+const EXTRA_CITATION_FORMATS: { format: CitationFormat; label: string }[] = [
+  { format: "pandoc", label: "Pandoc (@citekey)" },
+  { format: "chicago", label: "Chicago" },
+  { format: "ieee", label: "IEEE" },
+  { format: "nature", label: "Nature" },
+];
+
+export function EntryInfoPanel({ entry, children }: EntryInfoPanelProps) {
+  const {
+    collections,
+    setTags,
+    setCollections,
+    entryVersion,
+    invalidateEntry,
+    invalidateAttachments,
+    refreshLibrary,
+  } = useLibraryStore();
   const { tabs, activeTabId, updateTab } = useTabStore();
   const { activeFilter } = useUIStore();
   const { getItemTypeInfo, loadSchema, isLoaded, itemTypes } = useSchemaStore();
   const isTrashView = activeFilter === "trash";
+
   const [fullEntry, setFullEntry] = useState<TauriEntry | null>(null);
   const [itemTypeInfo, setItemTypeInfo] = useState<ItemTypeInfo | null>(null);
+  const [backlinks, setBacklinks] = useState<BacklinkInfo[]>([]);
+  const [showAllFields, setShowAllFields] = useState(false);
 
-  // Edit mode state
-  const [isEditing, setIsEditing] = useState(false);
-  const [editedItemType, setEditedItemType] = useState("");
-  const [editedTitle, setEditedTitle] = useState("");
-  const [editedDate, setEditedDate] = useState("");
-  const [editedUrl, setEditedUrl] = useState("");
-  const [editedFields, setEditedFields] = useState<Record<string, string>>({});
-  const [editedCreators, setEditedCreators] = useState<Creator[]>([]);
-  const [isSaving, setIsSaving] = useState(false);
+  // Quick copy state
+  const [copiedFormat, setCopiedFormat] = useState<CitationFormat | null>(null);
 
-  // Tag/Collection adding state
+  // Inline citekey edit state
+  const [editingCitekey, setEditingCitekey] = useState(false);
+  const [citekeyDraft, setCitekeyDraft] = useState("");
+
+  // Inline creator adding state
+  const [isAddingCreator, setIsAddingCreator] = useState(false);
+  const [newCreatorFirst, setNewCreatorFirst] = useState("");
+  const [newCreatorLast, setNewCreatorLast] = useState("");
+
+  // Tag / Project adding state
   const [isAddingTag, setIsAddingTag] = useState(false);
   const [newTagName, setNewTagName] = useState("");
   const [isAddingCollection, setIsAddingCollection] = useState(false);
 
-  // Backlinks state
-  const [backlinks, setBacklinks] = useState<BacklinkInfo[]>([]);
-
-  // Track the current entry ID so async handlers can detect staleness
   const currentEntryIdRef = useRef(entry.id);
   useEffect(() => {
     currentEntryIdRef.current = entry.id;
+    setEditingCitekey(false);
+    setIsAddingCreator(false);
+    setShowAllFields(false);
   }, [entry.id]);
 
-  // Load schema on mount
   useEffect(() => {
     if (!isLoaded) {
       loadSchema();
     }
   }, [isLoaded, loadSchema]);
 
-  // Fetch full entry details (also refetch when entryVersion changes)
-  // Pass includeDeleted=true when viewing trash items
   useEffect(() => {
     let cancelled = false;
     getEntry(entry.id, isTrashView)
       .then((data) => {
         if (!cancelled) setFullEntry(data);
       })
-      .catch((err) => { if (!cancelled) console.error(err); });
-    return () => { cancelled = true; };
+      .catch((err) => {
+        if (!cancelled) console.error(err);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [entry.id, entryVersion, isTrashView]);
 
-  // Fetch backlinks
   useEffect(() => {
     let cancelled = false;
-    getEntryBacklinks(entry.id)
-      .then((data) => { if (!cancelled) setBacklinks(data); })
-      .catch(() => { if (!cancelled) setBacklinks([]); });
-    return () => { cancelled = true; };
+    let revision = 0;
+    const load = () => {
+      const current = ++revision;
+      void getEntryBacklinks(entry.id).then((data) => {
+        if (!cancelled && current === revision) setBacklinks(data);
+      }).catch(() => {
+        if (!cancelled && current === revision) setBacklinks([]);
+      });
+    };
+    load();
+    window.addEventListener("wren:note-saved", load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("wren:note-saved", load);
+    };
   }, [entry.id, entryVersion]);
 
-  // Fetch item type info when entry changes or edited item type changes
   useEffect(() => {
     let cancelled = false;
-    const typeToFetch = isEditing ? editedItemType : entry.itemType;
+    const typeToFetch = fullEntry?.itemType || entry.itemType;
     if (typeToFetch) {
-      getItemTypeInfo(typeToFetch).then((info) => { if (!cancelled) setItemTypeInfo(info); });
-    }
-    return () => { cancelled = true; };
-  }, [entry.itemType, editedItemType, isEditing, getItemTypeInfo]);
-
-  // Initialize edit state when entering edit mode
-  const startEditing = useCallback(() => {
-    if (fullEntry) {
-      setEditedItemType(fullEntry.itemType || "");
-      setEditedTitle(fullEntry.title || "");
-      setEditedDate(fullEntry.date || "");
-      setEditedUrl(fullEntry.url || "");
-      setEditedFields({ ...fullEntry.fields });
-      setEditedCreators([...fullEntry.creators]);
-      setIsEditing(true);
-    }
-  }, [fullEntry]);
-
-  // Cancel editing
-  const cancelEditing = () => {
-    setIsEditing(false);
-  };
-
-  // Save changes
-  const saveChanges = async () => {
-    if (!fullEntry) return;
-
-    setIsSaving(true);
-    try {
-      await updateEntry(fullEntry.id, {
-        itemType: editedItemType !== fullEntry.itemType ? editedItemType : undefined,
-        title: editedTitle,
-        date: editedDate || undefined,
-        url: editedUrl || undefined,
-        fields: editedFields,
-        creators: editedCreators.map((c) => ({
-          creatorType: c.creatorType,
-          firstName: c.firstName,
-          lastName: c.lastName,
-          name: c.name,
-        })),
+      getItemTypeInfo(typeToFetch).then((info) => {
+        if (!cancelled) setItemTypeInfo(info);
       });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [fullEntry?.itemType, entry.itemType, getItemTypeInfo]);
 
-      // Refresh entry data (includes updated attachments with renamed files)
-      const updated = await getEntry(fullEntry.id, isTrashView);
-      setFullEntry(updated);
-      // Update any open tabs for this entry with the new title
-      const entryTabs = tabs.filter(t => t.type === "entry" && t.entryId === String(fullEntry.id));
-      entryTabs.forEach(t => {
-        // For entry tabs with attachments, update with attachment title
-        if (t.attachmentId) {
-          const attachment = updated.attachments.find(a => String(a.id) === t.attachmentId);
-          if (attachment?.title) {
-            updateTab(t.id, { title: attachment.title });
-          }
-        } else {
-          // For entry tabs without attachment, update with entry title
-          updateTab(t.id, { title: editedTitle });
+  const persistUpdate = useCallback(
+    async (patch: UpdateEntryInput, successMessage?: string) => {
+      if (!fullEntry || isTrashView) return;
+      const targetId = fullEntry.id;
+      try {
+        const updated = await updateEntry(targetId, patch);
+        if (currentEntryIdRef.current === targetId) {
+          setFullEntry(updated);
         }
-      });
-      // Invalidate to trigger refresh in other components (e.g., entry list, entry tabs)
-      invalidateEntry();
-      // Invalidate attachments cache so expanded rows in entry table show updated names
-      invalidateAttachments();
-      // Refresh entries list to update table/card views
-      await refreshLibrary();
-      setIsEditing(false);
-      toast.success("Changes saved");
+        if (patch.title) {
+          tabs
+            .filter((t) => t.type === "entry" && t.entryId === String(targetId) && !t.attachmentId)
+            .forEach((t) => updateTab(t.id, { title: patch.title! }));
+        }
+        invalidateEntry();
+        invalidateAttachments();
+        await refreshLibrary();
+        if (successMessage) toast.success(successMessage);
+      } catch (err) {
+        console.error("Failed to update entry:", err);
+        const message =
+          err instanceof Error
+            ? err.message
+            : typeof err === "string" && err
+              ? err
+              : "Failed to save change";
+        toast.error(message);
+      }
+    },
+    [fullEntry, isTrashView, tabs, updateTab, invalidateEntry, invalidateAttachments, refreshLibrary],
+  );
+
+  const handleCopyCitation = async (format: CitationFormat) => {
+    try {
+      let text: string;
+      try {
+        text = await formatCitation(entry.id, format);
+      } catch {
+        const key = fullEntry?.citekey || entry.citekey || entry.key;
+        if (format === "latex") text = `\\cite{${key}}`;
+        else if (format === "pandoc") text = `@${key}`;
+        else throw new Error("Citation formatter unavailable");
+      }
+      await writeText(text);
+      setCopiedFormat(format);
+      toast.success(`Copied ${format.toUpperCase()} citation`);
+      window.setTimeout(() => setCopiedFormat(null), 1500);
     } catch (err) {
-      console.error("Failed to save:", err);
-      toast.error("Failed to save changes");
-    } finally {
-      setIsSaving(false);
+      console.error("Failed to copy citation:", err);
+      toast.error("Failed to copy citation");
     }
   };
 
-  // Update a field value
-  const updateField = (fieldName: string, value: string) => {
-    if (fieldName === "title") setEditedTitle(value);
-    else if (fieldName === "date") setEditedDate(value);
-    else if (fieldName === "url") setEditedUrl(value);
-    else setEditedFields((prev) => ({ ...prev, [fieldName]: value }));
+  const handleSaveCitekey = async () => {
+    const trimmed = citekeyDraft.trim().replace(/^@+/, "");
+    setEditingCitekey(false);
+    if (!fullEntry || !trimmed || trimmed === fullEntry.citekey) return;
+    await persistUpdate({ citekey: trimmed }, "Citekey updated");
   };
 
-  // Get field value (edited or original)
+  const handleReadingStatusChange = async (status: ReadingStatus) => {
+    if (!fullEntry || isTrashView) return;
+    if ((fullEntry.readingStatus ?? "inbox") === status) return;
+    await persistUpdate({ readingStatus: status });
+  };
+
+  const handleSaveField = async (fieldName: string, value: string) => {
+    const trimmed = value.trim();
+    if (fieldName === "title") {
+      if (!trimmed || trimmed === fullEntry?.title) return;
+      await persistUpdate({ title: trimmed });
+    } else if (fieldName === "date") {
+      if (trimmed === (fullEntry?.date ?? "")) return;
+      await persistUpdate({ date: trimmed || "" });
+    } else if (fieldName === "url") {
+      if (trimmed === (fullEntry?.url ?? "")) return;
+      await persistUpdate({ url: trimmed || "" });
+    } else {
+      const currentVal = fullEntry?.fields?.[fieldName] ?? "";
+      if (trimmed === currentVal) return;
+      await persistUpdate({ fieldPatch: { [fieldName]: trimmed || null } });
+    }
+  };
+
+  const handleAddCreator = async () => {
+    if (!fullEntry) return;
+    const first = newCreatorFirst.trim();
+    const last = newCreatorLast.trim();
+    if (!first && !last) {
+      setIsAddingCreator(false);
+      return;
+    }
+    const primaryType = itemTypeInfo?.creatorTypes.find((ct) => ct.isPrimary)?.name || "author";
+    const nextCreators = [
+      ...fullEntry.creators.map((c) => ({
+        creatorType: c.creatorType,
+        firstName: c.firstName,
+        lastName: c.lastName,
+        name: c.name,
+      })),
+      {
+        creatorType: primaryType,
+        firstName: first || undefined,
+        lastName: last || undefined,
+      },
+    ];
+    setNewCreatorFirst("");
+    setNewCreatorLast("");
+    setIsAddingCreator(false);
+    await persistUpdate({ creators: nextCreators });
+  };
+
+  const handleRemoveCreator = async (index: number) => {
+    if (!fullEntry) return;
+    const nextCreators = fullEntry.creators
+      .filter((_, i) => i !== index)
+      .map((c) => ({
+        creatorType: c.creatorType,
+        firstName: c.firstName,
+        lastName: c.lastName,
+        name: c.name,
+      }));
+    await persistUpdate({ creators: nextCreators });
+  };
+
+  const handleAddTag = async () => {
+    const trimmed = newTagName.trim();
+    if (!trimmed || !fullEntry) return;
+    try {
+      await addEntryTag(fullEntry.id, trimmed);
+      const [updated, allTags] = await Promise.all([getEntry(fullEntry.id, isTrashView), getTags()]);
+      if (currentEntryIdRef.current === fullEntry.id) setFullEntry(updated);
+      setTags(allTags);
+      setNewTagName("");
+      setIsAddingTag(false);
+      invalidateEntry();
+      await refreshLibrary();
+    } catch (err) {
+      console.error("Failed to add tag:", err);
+      toast.error("Failed to add tag");
+    }
+  };
+
+  const handleRemoveTag = async (tagId: number) => {
+    if (!fullEntry) return;
+    try {
+      await removeEntryTag(fullEntry.id, tagId);
+      const [updated, allTags] = await Promise.all([getEntry(fullEntry.id, isTrashView), getTags()]);
+      if (currentEntryIdRef.current === fullEntry.id) setFullEntry(updated);
+      setTags(allTags);
+      invalidateEntry();
+      await refreshLibrary();
+    } catch (err) {
+      console.error("Failed to remove tag:", err);
+      toast.error("Failed to remove tag");
+    }
+  };
+
+  const handleAddToCollection = async (collectionId: number) => {
+    if (!fullEntry) return;
+    try {
+      await addEntryToCollection(fullEntry.id, collectionId);
+      const [updated, allCollections] = await Promise.all([
+        getEntry(fullEntry.id, isTrashView),
+        getCollections(),
+      ]);
+      if (currentEntryIdRef.current === fullEntry.id) setFullEntry(updated);
+      setCollections(allCollections);
+      setIsAddingCollection(false);
+      invalidateEntry();
+      await refreshLibrary();
+    } catch (err) {
+      console.error("Failed to add to project:", err);
+      toast.error("Failed to add to project");
+    }
+  };
+
+  const handleRemoveFromCollection = async (collectionId: number) => {
+    if (!fullEntry) return;
+    try {
+      await removeEntryFromCollection(fullEntry.id, collectionId);
+      const [updated, allCollections] = await Promise.all([
+        getEntry(fullEntry.id, isTrashView),
+        getCollections(),
+      ]);
+      if (currentEntryIdRef.current === fullEntry.id) setFullEntry(updated);
+      setCollections(allCollections);
+      invalidateEntry();
+      await refreshLibrary();
+    } catch (err) {
+      console.error("Failed to remove from project:", err);
+      toast.error("Failed to remove from project");
+    }
+  };
+
+  const currentReadingStatus: ReadingStatus =
+    fullEntry?.readingStatus ?? entry.readingStatus ?? "inbox";
+  const currentCitekey = fullEntry?.citekey ?? entry.citekey ?? entry.key;
+
+  const entryCollections = fullEntry?.collections
+    ? collections.filter((c) => fullEntry.collections.includes(c.id))
+    : [];
+
+  const availableCollections = collections.filter(
+    (c) => !entryCollections.some((ec) => ec.id === c.id),
+  );
+
   const getFieldValue = (fieldName: string): string => {
-    if (isEditing) {
-      if (fieldName === "title") return editedTitle;
-      if (fieldName === "date") return editedDate;
-      if (fieldName === "url") return editedUrl;
-      return editedFields[fieldName] || "";
-    }
-
     if (!fullEntry) return "";
     if (fieldName === "title") return fullEntry.title || "";
     if (fieldName === "date") return fullEntry.date || "";
@@ -220,363 +401,304 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
     return fullEntry.fields?.[fieldName] || "";
   };
 
-  // Get collections this entry belongs to
-  const entryCollections = fullEntry?.collections
-    ? collections.filter((c) => fullEntry.collections.includes(c.id))
-    : [];
-
-  // Filter fields that have values (when not editing)
-  const fieldsWithValues =
-    itemTypeInfo?.fields.filter((field) => {
-      if (isEditing) return true; // Show all fields when editing
-      const value = getFieldValue(field.name);
-      return value && value.trim() !== "";
-    }) || [];
-
-  // Add creator
-  const addCreator = () => {
-    const primaryType = itemTypeInfo?.creatorTypes.find((ct) => ct.isPrimary);
-    setEditedCreators((prev) => [
-      ...prev,
-      {
-        creatorType: primaryType?.name || "author",
-        firstName: "",
-        lastName: "",
-        sortOrder: prev.length,
-      },
-    ]);
-  };
-
-  // Update creator
-  const updateCreator = (index: number, field: keyof Creator, value: string) => {
-    setEditedCreators((prev) =>
-      prev.map((c, i) => (i === index ? { ...c, [field]: value } : c))
-    );
-  };
-
-  // Remove creator
-  const removeCreator = (index: number) => {
-    setEditedCreators((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  // Add tag
-  const handleAddTag = async () => {
-    if (!fullEntry || !newTagName.trim()) return;
-    const entryId = fullEntry.id;
-    try {
-      await addEntryTag(entryId, newTagName.trim());
-      if (currentEntryIdRef.current !== entryId) return;
-      // Refresh entry to get updated tags
-      const updated = await getEntry(entryId, isTrashView);
-      if (currentEntryIdRef.current !== entryId) return;
-      setFullEntry(updated);
-      // Refresh global tags list for sidebar
-      const allTags = await getTags();
-      if (currentEntryIdRef.current !== entryId) return;
-      setTags(allTags);
-      // Refresh entries list to update tag dots
-      await refreshLibrary();
-      setNewTagName("");
-      setIsAddingTag(false);
-    } catch (err) {
-      console.error("Failed to add tag:", err);
-    }
-  };
-
-  // Remove tag
-  const handleRemoveTag = async (tagId: number) => {
-    if (!fullEntry) return;
-    const entryId = fullEntry.id;
-    try {
-      await removeEntryTag(entryId, tagId);
-      if (currentEntryIdRef.current !== entryId) return;
-      const updated = await getEntry(entryId, isTrashView);
-      if (currentEntryIdRef.current !== entryId) return;
-      setFullEntry(updated);
-      // Refresh global tags for sidebar count
-      const allTags = await getTags();
-      if (currentEntryIdRef.current !== entryId) return;
-      setTags(allTags);
-      // Refresh entries list to update tag dots
-      await refreshLibrary();
-    } catch (err) {
-      console.error("Failed to remove tag:", err);
-    }
-  };
-
-  // Add to collection
-  const handleAddToCollection = async (collectionId: number) => {
-    if (!fullEntry) return;
-    const entryId = fullEntry.id;
-    try {
-      await addEntryToCollection(entryId, collectionId);
-      if (currentEntryIdRef.current !== entryId) return;
-      const updated = await getEntry(entryId, isTrashView);
-      if (currentEntryIdRef.current !== entryId) return;
-      setFullEntry(updated);
-      // Refresh collections to update sidebar counts
-      const allCollections = await getCollections();
-      if (currentEntryIdRef.current !== entryId) return;
-      setCollections(allCollections);
-      setIsAddingCollection(false);
-    } catch (err) {
-      console.error("Failed to add to collection:", err);
-    }
-  };
-
-  // Remove from collection
-  const handleRemoveFromCollection = async (collectionId: number) => {
-    if (!fullEntry) return;
-    const entryId = fullEntry.id;
-    try {
-      await removeEntryFromCollection(entryId, collectionId);
-      if (currentEntryIdRef.current !== entryId) return;
-      const updated = await getEntry(entryId, isTrashView);
-      if (currentEntryIdRef.current !== entryId) return;
-      setFullEntry(updated);
-      // Refresh collections to update sidebar counts
-      const allCollections = await getCollections();
-      if (currentEntryIdRef.current !== entryId) return;
-      setCollections(allCollections);
-    } catch (err) {
-      console.error("Failed to remove from collection:", err);
-    }
-  };
-
-  const currentCreators = isEditing ? editedCreators : fullEntry?.creators || [];
+  const metadataFields = (itemTypeInfo?.fields ?? []).filter((field) => {
+    if (field.name === "title" || field.name === "abstractNote") return false;
+    if (showAllFields) return true;
+    return Boolean(getFieldValue(field.name).trim());
+  });
 
   return (
-    <div className="h-full flex flex-col bg-background overflow-hidden">
-      {/* Header */}
-      <div className="px-3 py-2 border-b flex items-start justify-between gap-2">
-        <div className="flex-1 min-w-0">
-          {isEditing ? (
-            <Input
-              value={editedTitle}
-              onChange={(e) => setEditedTitle(e.target.value)}
-              className="text-sm font-semibold h-auto py-1"
-              placeholder="Title"
-            />
-          ) : (
-            <h3 className="text-sm font-semibold line-clamp-2">{fullEntry?.title || entry.title}</h3>
-          )}
-          {!isEditing && (fullEntry?.creators?.length || entry.creatorsDisplay) && (
-            <p className="text-xs text-muted-foreground mt-1">
-              {fullEntry?.creators?.length
-                ? fullEntry.creators
-                    .map((c) => c.name || [c.firstName, c.lastName].filter(Boolean).join(" "))
-                    .join(", ")
-                : entry.creatorsDisplay}
-            </p>
-          )}
-        </div>
-        {!isEditing ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 shrink-0"
-            onClick={startEditing}
-            title="Edit"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-        ) : (
-          <div className="flex gap-1 shrink-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={cancelEditing}
-              title="Cancel"
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="default"
-              size="icon"
-              className="h-7 w-7"
-              onClick={saveChanges}
-              disabled={isSaving}
-              title="Save"
-            >
-              <Save className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        )}
-      </div>
+    <div className="flex flex-col h-full bg-background">
+      <ScrollArea className="flex-1">
+        {/* Top Citekey & Quick Copy Card */}
+        <div className="p-3 border-b border-border/70 space-y-2.5">
+          {/* Editable Serif Title */}
+          <InlineTitleField
+            key={entry.id}
+            value={fullEntry?.title ?? entry.title}
+            disabled={isTrashView}
+            onSave={(val) => handleSaveField("title", val)}
+          />
 
-      <ScrollArea className="flex-1 overflow-hidden">
-        {/* Info Section - Dynamic Fields */}
-        <InfoSection
-          title="Info"
-          icon={<Info className="h-4 w-4" />}
-          defaultOpen={true}
-        >
-          <div className="space-y-2">
-            {/* Item Type */}
-            <div className="flex items-start">
-              <span className="text-xs text-muted-foreground w-24 shrink-0 pt-1.5">
-                Item Type
+          {/* Citekey + Quick Copy Actions */}
+          <div className="rounded-lg border border-border/70 bg-card/60 p-2 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">
+                Citekey
               </span>
-              <div className="flex-1 min-w-0">
-                {isEditing ? (
-                  <select
-                    value={editedItemType}
-                    onChange={(e) => setEditedItemType(e.target.value)}
-                    className="w-full text-sm bg-background border rounded px-2 py-1 h-7"
+              {editingCitekey ? (
+                <Input
+                  value={citekeyDraft}
+                  onChange={(e) => setCitekeyDraft(e.target.value)}
+                  onBlur={() => void handleSaveCitekey()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void handleSaveCitekey();
+                    if (e.key === "Escape") setEditingCitekey(false);
+                  }}
+                  autoFocus
+                  className="h-6 text-xs font-mono px-1.5 py-0 flex-1 max-w-[180px]"
+                />
+              ) : (
+                <button
+                  type="button"
+                  disabled={isTrashView}
+                  onClick={() => {
+                    setCitekeyDraft(currentCitekey);
+                    setEditingCitekey(true);
+                  }}
+                  title="Click to edit citekey"
+                  className="font-mono text-xs text-foreground hover:text-primary truncate transition-colors"
+                >
+                  @{currentCitekey}
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { format: "latex" as CitationFormat, label: "Copy \\cite" },
+                  { format: "bibtex" as CitationFormat, label: "BibTeX" },
+                  { format: "apa" as CitationFormat, label: "APA" },
+                ] as const
+              ).map(({ format, label }) => (
+                <Button
+                  key={format}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleCopyCitation(format)}
+                  className="h-6 px-2 text-[11px] font-medium flex-1 gap-1"
+                >
+                  {copiedFormat === format ? (
+                    <Check className="h-3 w-3 text-primary" />
+                  ) : (
+                    <Copy className="h-3 w-3 text-muted-foreground" />
+                  )}
+                  <span>{label}</span>
+                </Button>
+              ))}
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="More citation formats"
+                    title="More citation formats"
+                    className="h-6 w-6 shrink-0"
                   >
-                    {itemTypes.map((type) => (
-                      <option key={type.name} value={type.name}>
-                        {type.displayName}
-                      </option>
+                    <ChevronDown className="h-3 w-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  {EXTRA_CITATION_FORMATS.map(({ format, label }) => (
+                    <DropdownMenuItem
+                      key={format}
+                      onClick={() => void handleCopyCitation(format)}
+                    >
+                      <Copy className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+
+          {/* Segmented Reading Status Bar */}
+          <div className="space-y-1">
+            <div className="grid grid-cols-4 rounded-md border border-border/80 bg-muted/40 p-0.5 gap-0.5">
+              {READING_STATUSES.map(({ value, label }) => {
+                const active = currentReadingStatus === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={isTrashView}
+                    onClick={() => void handleReadingStatusChange(value)}
+                    className={cn(
+                      "py-1 rounded text-[11px] font-medium transition-colors",
+                      active
+                        ? "bg-background text-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            {(fullEntry?.lastReadPage || entry.lastReadPage) &&
+              (fullEntry?.totalPages || entry.totalPages) && (
+                <p className="text-[11px] font-mono tabular-nums text-muted-foreground text-right">
+                  Page {fullEntry?.lastReadPage ?? entry.lastReadPage} of{" "}
+                  {fullEntry?.totalPages ?? entry.totalPages}
+                </p>
+              )}
+          </div>
+        </div>
+
+        {/* Metadata Section (Direct Inline Editing) */}
+        <InfoSection
+          title="Metadata"
+          icon={<Info className="h-3.5 w-3.5" />}
+        >
+          <div className="divide-y divide-border/50">
+            {/* Item Type via Radix Select */}
+            <div className="flex items-center py-1.5 gap-2">
+              <span className="text-xs text-muted-foreground w-24 shrink-0">Type</span>
+              <div className="flex-1 min-w-0">
+                <Select
+                  value={fullEntry?.itemType || entry.itemType}
+                  disabled={isTrashView}
+                  onValueChange={(value) => void persistUpdate({ itemType: value })}
+                >
+                  <SelectTrigger className="h-7 text-xs border-transparent hover:border-border bg-transparent px-1.5">
+                    <SelectValue>{formatItemType(fullEntry?.itemType || entry.itemType)}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {itemTypes.map((t) => (
+                      <SelectItem key={t.name} value={t.name}>
+                        {t.displayName}
+                      </SelectItem>
                     ))}
-                  </select>
-                ) : (
-                  <span className="text-sm pt-0.5 block">
-                    {itemTypeInfo?.displayName || entry.itemTypeDisplay || formatItemType(fullEntry?.itemType || entry.itemType)}
-                  </span>
-                )}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
-            {/* Dynamic fields based on item type */}
-            {fieldsWithValues.map((field) => {
-              // Skip title - it's in the header
-              // Skip abstractNote - it has its own section
-              if (field.name === "title" || field.name === "abstractNote") return null;
-
+            {/* Dynamic schema fields */}
+            {metadataFields.map((field) => {
               const value = getFieldValue(field.name);
-              if (!isEditing && !value) return null;
-
+              const isMono =
+                field.fieldType === "date" ||
+                field.fieldType === "number" ||
+                field.fieldType === "identifier" ||
+                field.name === "DOI" ||
+                field.name === "ISBN" ||
+                field.name === "ISSN" ||
+                field.name === "pages";
               return (
-                <MetadataField
-                  key={field.name}
+                <InlineFieldRow
+                  key={`${entry.id}-${field.name}`}
                   label={field.displayName}
                   value={value}
-                  isEditing={isEditing}
-                  onChange={(val) => updateField(field.name, val)}
-                  copyable={field.fieldType === "identifier"}
-                  link={field.fieldType === "url" && !isEditing}
-                  inputType={field.fieldType === "date" ? "date" : "text"}
+                  disabled={isTrashView}
+                  mono={isMono}
+                  copyable={field.fieldType === "identifier" || field.name === "DOI"}
+                  link={field.fieldType === "url"}
+                  onSave={(nextVal) => handleSaveField(field.name, nextVal)}
                 />
               );
             })}
 
-            {/* Date Added (always show, not editable) */}
-            <MetadataField
-              label="Date Added"
-              value={formatDate(entry.dateAdded)}
-              isEditing={false}
-            />
-
-            {/* Date Modified */}
-            {(fullEntry?.dateModified || entry.dateModified) && (
-              <MetadataField
-                label="Date Modified"
-                value={formatDate((fullEntry?.dateModified || entry.dateModified)!)}
-                isEditing={false}
-              />
-            )}
-
+            {/* Date Added (read-only) */}
+            <div className="flex items-center py-1.5 gap-2">
+              <span className="text-xs text-muted-foreground w-24 shrink-0">Added</span>
+              <span className="text-xs font-mono tabular-nums text-muted-foreground px-1.5">
+                {formatDate(entry.dateAdded)}
+              </span>
+            </div>
           </div>
+
+          {!isTrashView && (
+            <button
+              type="button"
+              onClick={() => setShowAllFields((v) => !v)}
+              className="mt-2 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {showAllFields ? "Hide empty fields" : "Show all fields"}
+            </button>
+          )}
         </InfoSection>
 
-        {/* Creators Section */}
+        {/* Authors / Creators */}
         <InfoSection
-          title="Creators"
-          icon={<Users className="h-4 w-4" />}
-          count={currentCreators.length}
-          onAdd={isEditing ? addCreator : undefined}
+          title="Authors"
+          icon={<Users className="h-3.5 w-3.5" />}
+          count={fullEntry?.creators?.length || 0}
+          onAdd={!isTrashView ? () => setIsAddingCreator(true) : undefined}
         >
-          {currentCreators.length > 0 ? (
-            <div className="space-y-2">
-              {currentCreators.map((creator, index) => (
-                <div key={index} className="flex items-start gap-2">
-                  {isEditing ? (
-                    <>
-                      <select
-                        value={creator.creatorType}
-                        onChange={(e) =>
-                          updateCreator(index, "creatorType", e.target.value)
-                        }
-                        className="text-xs bg-background border rounded px-1 py-1 w-20"
+          {isAddingCreator && (
+            <div className="mb-2 flex items-center gap-1">
+              <Input
+                value={newCreatorFirst}
+                onChange={(e) => setNewCreatorFirst(e.target.value)}
+                placeholder="First"
+                className="h-7 text-xs flex-1"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void handleAddCreator();
+                  if (e.key === "Escape") setIsAddingCreator(false);
+                }}
+              />
+              <Input
+                value={newCreatorLast}
+                onChange={(e) => setNewCreatorLast(e.target.value)}
+                placeholder="Last"
+                className="h-7 text-xs flex-1"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void handleAddCreator();
+                  if (e.key === "Escape") setIsAddingCreator(false);
+                }}
+              />
+              <Button size="sm" className="h-7 px-2 text-xs" onClick={() => void handleAddCreator()}>
+                Add
+              </Button>
+            </div>
+          )}
+
+          {fullEntry?.creators && fullEntry.creators.length > 0 ? (
+            <div className="space-y-1">
+              {fullEntry.creators.map((creator, idx) => (
+                <div
+                  key={`${creator.creatorType}-${idx}`}
+                  className="group flex items-center justify-between gap-2 py-0.5 text-xs"
+                >
+                  <span className="truncate text-foreground">{formatCreator(creator)}</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-[11px] text-muted-foreground capitalize">
+                      {creator.creatorType}
+                    </span>
+                    {!isTrashView && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveCreator(idx)}
+                        title="Remove author"
+                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-opacity"
                       >
-                        {itemTypeInfo?.creatorTypes.map((ct) => (
-                          <option key={ct.name} value={ct.name}>
-                            {ct.displayName}
-                          </option>
-                        ))}
-                      </select>
-                      <Input
-                        value={creator.firstName || ""}
-                        onChange={(e) =>
-                          updateCreator(index, "firstName", e.target.value)
-                        }
-                        placeholder="First"
-                        className="h-7 text-sm flex-1"
-                      />
-                      <Input
-                        value={creator.lastName || ""}
-                        onChange={(e) =>
-                          updateCreator(index, "lastName", e.target.value)
-                        }
-                        placeholder="Last"
-                        className="h-7 text-sm flex-1"
-                      />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 shrink-0"
-                        onClick={() => removeCreator(index)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-xs text-muted-foreground w-20 shrink-0 pt-0.5 capitalize">
-                        {creator.creatorType}
-                      </span>
-                      <span className="flex-1 text-sm min-w-0 wrap-break-word">
-                        {creator.name ||
-                          [creator.firstName, creator.lastName]
-                            .filter(Boolean)
-                            .join(" ")}
-                      </span>
-                    </>
-                  )}
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {isEditing ? "Click + to add creators" : "No creators"}
-            </p>
+            <p className="text-xs text-muted-foreground">No authors listed</p>
           )}
         </InfoSection>
 
-        {/* Abstract Section */}
-        {(isEditing || fullEntry?.fields?.abstractNote) && (
-          <InfoSection title="Abstract" icon={<FileText className="h-4 w-4" />}>
-            {isEditing ? (
-              <textarea
-                value={editedFields.abstractNote || ""}
-                onChange={(e) => updateField("abstractNote", e.target.value)}
-                className="w-full text-sm bg-background border rounded px-2 py-1 min-h-[100px] resize-y"
-                placeholder="Abstract..."
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                {fullEntry?.fields?.abstractNote}
-              </p>
-            )}
-          </InfoSection>
-        )}
+        {/* Abstract (Direct Inline Editable) */}
+        <InfoSection
+          title="Abstract"
+          icon={<FileText className="h-3.5 w-3.5" />}
+          defaultOpen={Boolean(fullEntry?.fields?.abstractNote)}
+        >
+          <InlineAbstractField
+            key={entry.id}
+            value={fullEntry?.fields?.abstractNote || ""}
+            disabled={isTrashView}
+            onSave={(val) => handleSaveField("abstractNote", val)}
+          />
+        </InfoSection>
 
-        {/* Attachments Section */}
+        {/* Attachments */}
         <InfoSection
           title="Attachments"
-          icon={<Paperclip className="h-4 w-4" />}
+          icon={<Paperclip className="h-3.5 w-3.5" />}
           count={fullEntry?.attachments?.length ?? entry.attachmentCount}
         >
           {fullEntry?.attachments && fullEntry.attachments.length > 0 ? (
@@ -584,7 +706,7 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
               {fullEntry.attachments.map((attachment) => (
                 <div
                   key={attachment.id}
-                  className="group flex items-center gap-2 py-1 px-2 rounded hover:bg-muted/50 cursor-pointer"
+                  className="group flex items-center gap-2 py-1 px-1.5 rounded hover:bg-muted/50 cursor-pointer"
                   onClick={() => {
                     const { openTab } = useTabStore.getState();
                     openTab({
@@ -595,8 +717,8 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                     });
                   }}
                 >
-                  <AttachmentIcon type={attachment.attachmentType} />
-                  <span className="text-sm flex-1 truncate">
+                  <AttachmentIcon type={attachment.attachmentType} className="h-3.5 w-3.5" />
+                  <span className="text-xs flex-1 truncate">
                     {attachment.title || getAttachmentTitle(attachment)}
                   </span>
                   {attachment.markdownPath && (
@@ -604,7 +726,7 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                      title="Parse with AI"
+                      title="Parse structured text"
                       onClick={(e) => {
                         e.stopPropagation();
                         parseDocument(attachment.id, entry.id)
@@ -612,42 +734,42 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                           .catch((err) => toast.error(`Failed to start parsing: ${err}`));
                       }}
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
+                      <Cpu className="h-3.5 w-3.5" />
                     </Button>
                   )}
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No attachments</p>
+            <p className="text-xs text-muted-foreground">No attachments</p>
           )}
         </InfoSection>
 
-        {/* Collections Section */}
+        {/* Research Projects (Collections) */}
         <InfoSection
-          title="Collections"
-          icon={<FolderOpen className="h-4 w-4" />}
+          title="Research Projects"
+          icon={<FolderOpen className="h-3.5 w-3.5" />}
           count={entryCollections.length}
-          onAdd={() => setIsAddingCollection(true)}
+          onAdd={!isTrashView && availableCollections.length > 0 ? () => setIsAddingCollection(true) : undefined}
         >
           {isAddingCollection && (
             <div className="mb-2">
-              <select
-                className="w-full text-sm bg-background border rounded px-2 py-1"
-                onChange={(e) => {
-                  if (e.target.value) {
-                    handleAddToCollection(Number(e.target.value));
-                  }
+              <Select
+                onValueChange={(value) => {
+                  if (value) void handleAddToCollection(Number(value));
                 }}
-                defaultValue=""
               >
-                <option value="" disabled>Select collection...</option>
-                {collections
-                  .filter((c) => !entryCollections.some((ec) => ec.id === c.id))
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                <SelectTrigger className="h-7 text-xs">
+                  <SelectValue placeholder="Select project…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableCollections.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)}>
+                      {c.name}
+                    </SelectItem>
                   ))}
-              </select>
+                </SelectContent>
+              </Select>
             </div>
           )}
           {entryCollections.length > 0 ? (
@@ -655,53 +777,59 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
               {entryCollections.map((collection) => (
                 <div
                   key={collection.id}
-                  className="flex items-center gap-2 py-1 px-2 rounded hover:bg-muted/50 group cursor-pointer"
+                  className="flex items-center gap-2 py-1 px-1.5 rounded hover:bg-muted/50 group cursor-pointer"
                   onClick={() => {
+                    useUIStore.getState().setActiveFilter("all");
                     const { setActiveCollection } = useLibraryStore.getState();
                     setActiveCollection(collection.id);
                     const { openTab } = useTabStore.getState();
-                    openTab({ type: "library", title: "Library" });
+                    openTab({ type: "library", title: collection.name });
                   }}
-                  title={`Show "${collection.name}" collection`}
                 >
-                  <FolderOpen className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm flex-1">{collection.name}</span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleRemoveFromCollection(collection.id);
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: collection.color || "hsl(var(--muted-foreground))",
                     }}
-                    className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-destructive/10 rounded"
-                    title="Remove from collection"
-                  >
-                    <X className="h-3 w-3 text-destructive" />
-                  </button>
+                  />
+                  <span className="text-xs flex-1 truncate">{collection.name}</span>
+                  {!isTrashView && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleRemoveFromCollection(collection.id);
+                      }}
+                      className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-destructive/10 rounded"
+                      title="Remove from project"
+                    >
+                      <X className="h-3 w-3 text-destructive" />
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              Not in any collections
-            </p>
+            <p className="text-xs text-muted-foreground">Not in any project</p>
           )}
         </InfoSection>
 
-        {/* Tags Section */}
+        {/* Tags */}
         <InfoSection
           title="Tags"
-          icon={<Tags className="h-4 w-4" />}
+          icon={<Tags className="h-3.5 w-3.5" />}
           count={fullEntry?.tags?.length || 0}
-          onAdd={() => setIsAddingTag(true)}
+          onAdd={!isTrashView ? () => setIsAddingTag(true) : undefined}
         >
           {isAddingTag && (
             <div className="mb-2 flex gap-1">
               <Input
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
-                placeholder="Tag name..."
-                className="h-7 text-sm flex-1"
+                placeholder="Tag name…"
+                className="h-7 text-xs flex-1"
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") handleAddTag();
+                  if (e.key === "Enter") void handleAddTag();
                   if (e.key === "Escape") {
                     setIsAddingTag(false);
                     setNewTagName("");
@@ -709,8 +837,8 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                 }}
                 autoFocus
               />
-              <Button size="sm" className="h-7 px-2" onClick={handleAddTag}>
-                Add
+              <Button size="sm" className="h-7 px-2 text-xs" onClick={() => void handleAddTag()}>
+                <Plus className="h-3 w-3" />
               </Button>
             </div>
           )}
@@ -721,80 +849,49 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                   key={tag.id}
                   className="px-2 py-0.5 text-xs bg-muted rounded-full flex items-center gap-1 group cursor-pointer hover:bg-muted/80"
                   onClick={() => {
-                    const { setActiveTags } = useLibraryStore.getState();
-                    setActiveTags([tag.id]);
+                    useUIStore.getState().setActiveFilter("all");
+                    useLibraryStore.getState().setFilter({ type: "tag", ids: [tag.id] });
                     const { openTab } = useTabStore.getState();
-                    openTab({ type: "library", title: "Library" });
+                    openTab({ type: "library", title: tag.name });
                   }}
-                  title={`Filter by "${tag.name}"`}
                 >
                   {tag.name}
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleRemoveTag(tag.id);
-                    }}
-                    className="opacity-0 group-hover:opacity-100 hover:text-destructive"
-                    title="Remove tag"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+                  {!isTrashView && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleRemoveTag(tag.id);
+                      }}
+                      className="opacity-0 group-hover:opacity-100 hover:text-destructive"
+                      title="Remove tag"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
                 </span>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground italic">Click + to add tags</p>
+            <p className="text-xs text-muted-foreground">No tags</p>
           )}
         </InfoSection>
 
-        {/* Semantic Index Section */}
-        <InfoSection
-          title="Semantic Index"
-          icon={<Network className="h-4 w-4" />}
-        >
-          {entry.ragIndexed ? (
-            <SemanticIndexContent entry={entry} />
-          ) : entry.hasExtractedText ? (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 rounded-md border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-700 dark:text-yellow-400">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                Not indexed for AI search
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full gap-2"
-                onClick={async () => {
-                  try {
-                    const { ragIndexEntry } = await import('@/services/tauri/commands');
-                    await ragIndexEntry(entry.id);
-                    toast.info('Indexing started in background');
-                  } catch (err) {
-                    toast.error(`Failed: ${err}`);
-                  }
-                }}
-              >
-                <Network className="h-3.5 w-3.5" />
-                Build Index
-              </Button>
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground/50">No text extracted yet</p>
-          )}
-        </InfoSection>
+        {children}
 
-        {/* Backlinks Section */}
+        {/* Backlinks */}
         <InfoSection
           title="Backlinks"
-          icon={<Link2 className="h-4 w-4" />}
+          icon={<Link2 className="h-3.5 w-3.5" />}
           count={backlinks.length}
+          defaultOpen={backlinks.length > 0}
         >
           {backlinks.length > 0 ? (
             <div className="space-y-1">
               {backlinks.map((bl) => (
                 <div
                   key={bl.id}
-                  className="flex items-center gap-2 py-1 px-2 rounded hover:bg-muted/50 cursor-pointer"
+                  className="flex items-center gap-2 py-1 px-1.5 rounded hover:bg-muted/50 cursor-pointer"
                   onClick={() => {
                     const { openTab } = useTabStore.getState();
                     openTab({
@@ -806,56 +903,92 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                   }}
                 >
                   <FileText className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  <span className="text-sm flex-1 truncate">{bl.sourceEntryTitle}</span>
+                  <span className="text-xs flex-1 truncate">
+                    {bl.sourceEntryTitle}{bl.noteTitle && ` · ${bl.noteTitle}`}
+                  </span>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No notes reference this entry</p>
+            <p className="text-xs text-muted-foreground">No notes reference this paper</p>
           )}
         </InfoSection>
 
-        {/* Wren Links */}
-        {fullEntry && (
-          <InfoSection
-            title="Wren Links"
-            icon={<Link2 className="h-4 w-4" />}
-          >
-            <div className="space-y-1.5">
-              <CopyLinkButton label="Copy Item Key" value={entry.key} />
-              <CopyLinkButton label="Copy Entry Link" value={buildEntryLink(fullEntry.key)} />
-              {fullEntry.attachments
-                ?.filter((a) => a.attachmentType === "pdf" && a.filePath)
-                .map((a) => (
-                  <CopyLinkButton
-                    key={a.id}
-                    label={`Copy PDF Link`}
-                    subtitle={a.filePath?.split("/").pop()}
-                    value={buildPdfLink(fullEntry.key, a.key)}
-                  />
-                ))}
-            </div>
-          </InfoSection>
-        )}
+        {/* Diagnostics: Semantic Index & Wren Links (quiet, collapsed by default) */}
+        <InfoSection
+          title="Diagnostics & Links"
+          icon={<Network className="h-3.5 w-3.5" />}
+          defaultOpen={false}
+        >
+          <div className="space-y-3">
+            {entry.ragIndexed ? (
+              <SemanticIndexContent entry={entry} />
+            ) : entry.hasExtractedText ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  Not indexed for semantic search
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full h-7 text-xs gap-1.5"
+                  onClick={async () => {
+                    try {
+                      const { ragIndexEntry } = await import("@/services/tauri/commands");
+                      await ragIndexEntry(entry.id);
+                      toast.info("Indexing started");
+                    } catch (err) {
+                      toast.error(`Failed: ${err}`);
+                    }
+                  }}
+                >
+                  <Network className="h-3.5 w-3.5" />
+                  Build Index
+                </Button>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">No extracted text yet</p>
+            )}
 
-        {/* Actions */}
-        {!isEditing && (() => {
-          const activeTab = tabs.find(t => t.id === activeTabId);
+            {fullEntry && (
+              <div className="space-y-1 pt-2 border-t border-border/50">
+                <CopyLinkButton label="Copy Item Key" value={entry.key} />
+                <CopyLinkButton label="Copy Wren Link" value={buildEntryLink(fullEntry.key)} />
+                {fullEntry.attachments
+                  ?.filter((a) => a.attachmentType === "pdf" && a.filePath)
+                  .map((a) => (
+                    <CopyLinkButton
+                      key={a.id}
+                      label="Copy PDF Link"
+                      subtitle={a.filePath?.split("/").pop()}
+                      value={buildPdfLink(fullEntry.key, a.key)}
+                    />
+                  ))}
+              </div>
+            )}
+          </div>
+        </InfoSection>
+
+        {/* External App Action */}
+        {(() => {
+          const activeTab = tabs.find((t) => t.id === activeTabId);
           const currentAttachment = activeTab?.attachmentId
-            ? fullEntry?.attachments?.find(a => String(a.id) === activeTab.attachmentId && (a.filePath || a.markdownPath))
-            : fullEntry?.attachments?.find(a => a.filePath || a.markdownPath);
+            ? fullEntry?.attachments?.find(
+                (a) => String(a.id) === activeTab.attachmentId && (a.filePath || a.markdownPath),
+              )
+            : fullEntry?.attachments?.find((a) => a.filePath || a.markdownPath);
           const openPath = currentAttachment?.filePath || currentAttachment?.markdownPath;
           if (!openPath) return null;
           return (
-            <div className="p-3 space-y-2">
+            <div className="p-3">
               <Button
                 variant="outline"
                 size="sm"
-                className="w-full justify-start overflow-hidden"
+                className="w-full h-7 text-xs justify-start overflow-hidden"
                 onClick={async () => {
                   try {
                     let resolvedPath = openPath;
-                    // markdownPath is relative to library root, needs resolving
                     if (!currentAttachment?.filePath && currentAttachment?.markdownPath) {
                       const libPath = await getLibraryPath();
                       resolvedPath = `${libPath}/${currentAttachment.markdownPath}`;
@@ -866,7 +999,7 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
                   }
                 }}
               >
-                <ExternalLink className="h-4 w-4 mr-2 shrink-0" />
+                <ExternalLink className="h-3.5 w-3.5 mr-2 shrink-0" />
                 <span className="truncate">Open in External App</span>
               </Button>
             </div>
@@ -877,72 +1010,155 @@ export function EntryInfoPanel({ entry }: EntryInfoPanelProps) {
   );
 }
 
-// Helper components
+// =====================================================
+// Inline Editing Helper Components
+// =====================================================
 
-interface MetadataFieldProps {
-  label: string;
+function InlineTitleField({
+  value,
+  disabled,
+  onSave,
+}: {
   value: string;
-  isEditing?: boolean;
-  onChange?: (value: string) => void;
-  copyable?: boolean;
-  link?: boolean;
-  inputType?: "text" | "date" | "url";
+  disabled?: boolean;
+  onSave: (nextValue: string) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+    setEditing(false);
+  }, [value]);
+
+  const commit = async () => {
+    setEditing(false);
+    await onSave(draft);
+  };
+
+  if (editing) {
+    return (
+      <textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void commit();
+          }
+          if (e.key === "Escape") {
+            setDraft(value);
+            setEditing(false);
+          }
+        }}
+        rows={2}
+        autoFocus
+        className="w-full font-serif text-[15px] leading-snug font-medium bg-background border border-ring rounded px-2 py-1 resize-none focus:outline-none"
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => setEditing(true)}
+      title={disabled ? undefined : "Click to edit title"}
+      className="w-full text-left font-serif text-[15px] leading-snug font-medium text-foreground hover:text-primary transition-colors"
+    >
+      {value || "Untitled"}
+    </button>
+  );
 }
 
-const MetadataField = React.memo(function MetadataField({
+const InlineFieldRow = React.memo(function InlineFieldRow({
   label,
   value,
-  isEditing,
-  onChange,
+  disabled,
+  mono,
   copyable,
   link,
-  inputType = "text",
-}: MetadataFieldProps) {
+  onSave,
+}: {
+  label: string;
+  value: string;
+  disabled?: boolean;
+  mono?: boolean;
+  copyable?: boolean;
+  link?: boolean;
+  onSave: (nextValue: string) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
   const [copied, setCopied] = useState(false);
 
-  const handleCopy = async () => {
+  useEffect(() => {
+    setDraft(value);
+    setEditing(false);
+  }, [value]);
+
+  const commit = async () => {
+    setEditing(false);
+    await onSave(draft);
+  };
+
+  const handleCopy = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!value) return;
     try {
       await writeText(value);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 1500);
     } catch (err) {
       console.error("Failed to copy:", err);
     }
   };
 
   return (
-    <div className="flex items-start">
-      <span className="text-xs text-muted-foreground w-24 shrink-0 pt-1.5">
-        {label}
-      </span>
+    <div className="flex items-start py-1.5 gap-2">
+      <span className="text-xs text-muted-foreground w-24 shrink-0 pt-0.5">{label}</span>
       <div className="flex-1 min-w-0 flex items-start gap-1">
-        {isEditing ? (
+        {editing ? (
           <Input
-            type={inputType}
-            value={value}
-            onChange={(e) => onChange?.(e.target.value)}
-            className="h-7 text-sm"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => void commit()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void commit();
+              if (e.key === "Escape") {
+                setDraft(value);
+                setEditing(false);
+              }
+            }}
+            autoFocus
+            className={cn("h-6 text-xs px-1.5 py-0", mono && "font-mono")}
           />
-        ) : link ? (
-          <a
-            href={value}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm text-primary hover:underline break-all block flex-1 pt-0.5"
-          >
-            {value}
-          </a>
         ) : (
-          <span className="text-sm flex-1 break-all pt-0.5">{value}</span>
-        )}
-        {copyable && !isEditing && (
           <button
+            type="button"
+            disabled={disabled}
+            onClick={() => setEditing(true)}
+            className={cn(
+              "flex-1 min-w-0 text-left text-xs px-1.5 py-0.5 rounded hover:bg-muted/60 transition-colors break-words",
+              mono && "font-mono tabular-nums",
+              !value && "text-muted-foreground/50 italic",
+              link && value && "text-primary hover:underline",
+            )}
+          >
+            {value || "Add…"}
+          </button>
+        )}
+
+        {copyable && value && !editing && (
+          <button
+            type="button"
             onClick={handleCopy}
-            className="p-0.5 rounded hover:bg-muted shrink-0 mt-0.5"
-            title="Copy to clipboard"
+            className="p-1 rounded hover:bg-muted shrink-0"
+            title={`Copy ${label}`}
           >
             {copied ? (
-              <Check className="h-3 w-3 text-green-500" />
+              <Check className="h-3 w-3 text-primary" />
             ) : (
               <Copy className="h-3 w-3 text-muted-foreground" />
             )}
@@ -953,7 +1169,76 @@ const MetadataField = React.memo(function MetadataField({
   );
 });
 
-function CopyLinkButton({ label, subtitle, value }: { label: string; subtitle?: string; value: string }) {
+function InlineAbstractField({
+  value,
+  disabled,
+  onSave,
+}: {
+  value: string;
+  disabled?: boolean;
+  onSave: (nextValue: string) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+    setEditing(false);
+  }, [value]);
+
+  const commit = async () => {
+    setEditing(false);
+    await onSave(draft);
+  };
+
+  if (editing) {
+    return (
+      <textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            void commit();
+          }
+          if (e.key === "Escape") {
+            setDraft(value);
+            setEditing(false);
+          }
+        }}
+        rows={5}
+        autoFocus
+        placeholder="Add abstract…"
+        className="w-full text-xs leading-relaxed bg-background border border-ring rounded px-2 py-1.5 resize-y focus:outline-none"
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => setEditing(true)}
+      className={cn(
+        "w-full text-left text-xs leading-relaxed rounded p-1 -m-1 hover:bg-muted/50 transition-colors",
+        value ? "text-muted-foreground" : "text-muted-foreground/50 italic",
+      )}
+    >
+      {value || "Click to add abstract…"}
+    </button>
+  );
+}
+
+function CopyLinkButton({
+  label,
+  subtitle,
+  value,
+}: {
+  label: string;
+  subtitle?: string;
+  value: string;
+}) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -961,7 +1246,7 @@ function CopyLinkButton({ label, subtitle, value }: { label: string; subtitle?: 
       await writeText(value);
       setCopied(true);
       toast.success("Link copied");
-      setTimeout(() => setCopied(false), 2000);
+      window.setTimeout(() => setCopied(false), 1500);
     } catch {
       toast.error("Failed to copy link");
     }
@@ -969,11 +1254,12 @@ function CopyLinkButton({ label, subtitle, value }: { label: string; subtitle?: 
 
   return (
     <button
+      type="button"
       onClick={handleCopy}
-      className="flex items-center gap-2 w-full px-2 py-1.5 rounded text-left hover:bg-muted/50 transition-colors"
+      className="flex items-center gap-2 w-full px-2 py-1 rounded text-left hover:bg-muted/50 transition-colors"
     >
       {copied ? (
-        <Check className="h-3.5 w-3.5 text-green-500 shrink-0" />
+        <Check className="h-3.5 w-3.5 text-primary shrink-0" />
       ) : (
         <Link2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
       )}
@@ -986,6 +1272,47 @@ function CopyLinkButton({ label, subtitle, value }: { label: string; subtitle?: 
       <Copy className="h-3 w-3 text-muted-foreground shrink-0" />
     </button>
   );
+}
+
+function SemanticIndexContent({ entry }: { entry: EntrySummary }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <CheckCircle2 className="h-3.5 w-3.5 text-primary" />
+        Indexed for semantic search
+      </div>
+      {entry.ragIndexedAt && (
+        <p className="text-[11px] font-mono tabular-nums text-muted-foreground/70">
+          Indexed {formatRelativeDate(entry.ragIndexedAt)}
+        </p>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        className="w-full h-7 text-xs gap-1.5"
+        onClick={async () => {
+          try {
+            const { ragIndexEntry } = await import("@/services/tauri/commands");
+            await ragIndexEntry(entry.id);
+            toast.info("Re-indexing started");
+          } catch (err) {
+            toast.error(`Failed: ${err}`);
+          }
+        }}
+      >
+        <Network className="h-3.5 w-3.5" />
+        Re-index
+      </Button>
+    </div>
+  );
+}
+
+function formatCreator(creator: Creator): string {
+  if (creator.name) return creator.name;
+  if (creator.firstName && creator.lastName) {
+    return `${creator.firstName} ${creator.lastName}`;
+  }
+  return creator.lastName || creator.firstName || "Unknown";
 }
 
 function formatRelativeDate(dateStr: string): string {
@@ -1046,38 +1373,4 @@ function formatItemType(type: string): string {
     attachment: "Attachment",
   };
   return typeMap[type] || type.replace(/([A-Z])/g, " $1").trim();
-}
-
-/** Semantic Index panel content — shows indexed status with re-index option. */
-function SemanticIndexContent({ entry }: { entry: EntrySummary }) {
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
-        Indexed for semantic search
-      </div>
-      {entry.ragIndexedAt && (
-        <p className="text-[10px] text-muted-foreground/50">
-          Indexed {formatRelativeDate(entry.ragIndexedAt)}
-        </p>
-      )}
-      <Button
-        variant="outline"
-        size="sm"
-        className="w-full gap-2"
-        onClick={async () => {
-          try {
-            const { ragIndexEntry } = await import('@/services/tauri/commands');
-            await ragIndexEntry(entry.id);
-            toast.info('Re-indexing started');
-          } catch (err) {
-            toast.error(`Failed: ${err}`);
-          }
-        }}
-      >
-        <Network className="h-3.5 w-3.5" />
-        Re-index
-      </Button>
-    </div>
-  );
 }

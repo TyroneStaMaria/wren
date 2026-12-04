@@ -10,6 +10,7 @@ import debounce from "lodash.debounce";
 import { markdownRenderPlugin, markdownClickHandler, blockDecorationField, refreshBlockDecorations } from "./extensions/markdownRendering";
 import { markdownRenderTheme } from "./extensions/markdownTheme";
 import { slashCommandPlugin } from "./extensions/slashCommands";
+import { jumpToReadingQuestion, readingQuestionLinks } from "./extensions/readingQuestions";
 import {
   noteAnnotationsField,
   commentClickHandler,
@@ -31,7 +32,6 @@ import { useMarkdownSearch, searchHighlightField } from "./useMarkdownSearch";
 import {
   saveMarkdownContent,
   reindexAttachment,
-  syncNoteEntryLinks,
   getAnnotations,
   createAnnotation,
   updateAnnotation,
@@ -40,6 +40,13 @@ import {
 import { cn } from "@/lib/utils";
 import { initShiki, changeTheme } from "./extensions/shikiHighlighter";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { toast } from "@/stores/toastStore";
+
+const markdownSaves = new Map<number, Promise<void>>();
+
+export async function waitForMarkdownSave(attachmentId: number) {
+  await markdownSaves.get(attachmentId);
+}
 
 // =====================================================
 // Types
@@ -50,6 +57,9 @@ export interface RichMarkdownEditorRef {
   flush: () => void;
   /** Reindex if content changed since last reindex */
   reindexIfNeeded: () => Promise<void>;
+  /** Append a Markdown snippet to the end of the document and focus the editor */
+  appendMarkdown: (snippet: string) => boolean;
+  jumpToReadingQuestion: (code: string) => void;
   /** Search methods for external toolbar integration */
   search: (query: string, options: import("./useMarkdownSearch").SearchOptions) => void;
   searchNext: () => void;
@@ -69,6 +79,7 @@ interface RichMarkdownEditorProps {
   /** Custom save function. When provided, called instead of the default saveMarkdownContent. */
   onSave?: (attachmentId: number, content: string) => Promise<void>;
   onDirtyChange?: (dirty: boolean) => void;
+  onContentChange?: (content: string) => void;
   className?: string;
   infoPaneOpen?: boolean;
   onToggleInfoPane?: () => void;
@@ -91,6 +102,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
       readOnly = false,
       onSave,
       onDirtyChange,
+      onContentChange,
       className,
       infoPaneOpen,
       onToggleInfoPane,
@@ -109,6 +121,8 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
     onDirtyChangeRef.current = onDirtyChange;
     const onSaveRef = useRef(onSave);
     onSaveRef.current = onSave;
+    const onContentChangeRef = useRef(onContentChange);
+    onContentChangeRef.current = onContentChange;
     const loadedCommentIdsRef = useRef<Set<number>>(new Set());
 
     // Search hook
@@ -140,25 +154,31 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
           await customSave(aid, text);
         } else {
           await saveMarkdownContent(aid, text);
-          // Sync backlinks (fire-and-forget, don't block save indicator)
-          syncNoteEntryLinks(aid, text).catch(() => {});
+          window.dispatchEvent(new Event("wren:note-saved"));
         }
         needsReindexRef.current = true;
-        setSaveStatus("saved");
-        onDirtyChangeRef.current?.(false);
+        if (viewRef.current?.state.doc.toString() === text) {
+          setSaveStatus("saved");
+          onDirtyChangeRef.current?.(false);
+        }
         // Fade "Saved" after 2s
         if (savedFadeTimerRef.current) clearTimeout(savedFadeTimerRef.current);
         savedFadeTimerRef.current = setTimeout(() => setSaveStatus("idle"), 2000);
       } catch (err) {
         console.error("Failed to save markdown:", err);
+        toast.error("Could not save the note.");
         setSaveStatus("idle");
       }
     });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const debouncedSave = useRef(
-      debounce(((aid: number, text: string) => {
-        saveFn.current(aid, text);
-      }) as any, 1500),
+      debounce((aid: number, text: string) => {
+        const pending = waitForMarkdownSave(aid).then(() => saveFn.current(aid, text));
+        markdownSaves.set(aid, pending);
+        void pending.finally(() => {
+          if (markdownSaves.get(aid) === pending) markdownSaves.delete(aid);
+        });
+        return pending;
+      }, 1500),
     ).current;
 
     // Keep reindexOnUnmount in a ref so the cleanup closure sees the latest value
@@ -168,9 +188,12 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
     // Flush + reindex on unmount
     useEffect(() => {
       return () => {
+        const aid = attachmentIdRef.current;
         debouncedSave.flush();
-        if (reindexOnUnmountRef.current && needsReindexRef.current) {
-          reindexAttachment(attachmentIdRef.current).catch(console.error);
+        if (reindexOnUnmountRef.current) {
+          void waitForMarkdownSave(aid).then(() => {
+            if (needsReindexRef.current) return reindexAttachment(aid);
+          }).catch(console.error);
         }
         if (savedFadeTimerRef.current) clearTimeout(savedFadeTimerRef.current);
       };
@@ -187,6 +210,32 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
           await reindexAttachment(attachmentIdRef.current);
         }
       },
+      appendMarkdown(snippet: string) {
+        const view = viewRef.current;
+        if (!view || !snippet) return false;
+        const docLength = view.state.doc.length;
+        const prefix =
+          docLength === 0
+            ? ""
+            : view.state.doc.sliceString(Math.max(0, docLength - 2), docLength).endsWith("\n\n")
+              ? ""
+              : view.state.doc.sliceString(Math.max(0, docLength - 1), docLength) === "\n"
+                ? "\n"
+                : "\n\n";
+        const insert = `${prefix}${snippet}`;
+        const nextCursor = docLength + insert.length;
+        view.dispatch({
+          changes: { from: docLength, to: docLength, insert },
+          selection: { anchor: nextCursor },
+          scrollIntoView: true,
+        });
+        view.focus();
+        debouncedSave.flush();
+        return true;
+      },
+      jumpToReadingQuestion(code) {
+        if (viewRef.current) jumpToReadingQuestion(viewRef.current, code);
+      },
       search: mdSearch.search,
       searchNext: mdSearch.searchNext,
       searchPrev: mdSearch.searchPrev,
@@ -200,7 +249,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
 
     // Reindex handler for toolbar button
     const handleReindex = useCallback(async () => {
-      debouncedSave.flush();
+      await debouncedSave.flush();
       needsReindexRef.current = false;
       try {
         await reindexAttachment(attachmentIdRef.current);
@@ -368,6 +417,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
         markdownRenderTheme,
         searchHighlightField,
         slashCommandPlugin,
+        readingQuestionLinks,
         noteAnnotationsField,
         commentClickHandler,
         EditorView.lineWrapping,
@@ -381,6 +431,7 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
                 if (update.docChanged) {
                   onDirtyChange?.(true);
                   const text = update.state.doc.toString();
+                  onContentChangeRef.current?.(text);
                   debouncedSave(attachmentIdRef.current, text);
                 }
               }),
@@ -540,9 +591,9 @@ export const RichMarkdownEditor = forwardRef<RichMarkdownEditorRef, RichMarkdown
     // Listen for slash command reference search events
     useEffect(() => {
       const handleSlashSearch = (e: Event) => {
-        const { type, replaceFrom, replaceTo } = (e as CustomEvent).detail;
+        const { type, replaceFrom, replaceTo, source } = (e as CustomEvent).detail;
         const view = viewRef.current;
-        if (!view) return;
+        if (!view || source !== view) return;
         const coords = view.coordsAtPos(replaceFrom);
         if (!coords) return;
         setSlashSearch({

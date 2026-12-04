@@ -1,5 +1,4 @@
 import {
-  FilePlus,
   Download,
   FolderOpen,
   FileJson,
@@ -29,7 +28,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { sidebarIcons } from '@/lib/icons';
-import { useUIStore } from '@/stores/uiStore';
+import { useUIStore, type ActiveFilter } from '@/stores/uiStore';
 import { useLibraryStore } from '@/stores/libraryStore';
 import { useTabStore } from '@/stores/tabStore';
 import {
@@ -51,13 +50,9 @@ import { DroppableTrash } from '@/components/dnd/DroppableTrash';
 import { CollapsibleSection, SidebarItem, getFilterTitle } from './SidebarShared';
 import { FilterItemWithExportMenu } from './FilterExportMenu';
 
-export function FilterSection() {
-  const { activeFilter, setActiveFilter } = useUIStore();
+function useSelectFilter() {
+  const { setActiveFilter } = useUIStore();
   const {
-    entryCounts,
-    trashCount,
-    setTrashCount,
-    setTrashedEntries,
     clearActiveTags,
     setActiveCollection,
     clearSelection,
@@ -65,16 +60,7 @@ export function FilterSection() {
   } = useLibraryStore();
   const { tabs, updateTab, setActiveTab } = useTabStore();
 
-  const [showEmptyTrashDialog, setShowEmptyTrashDialog] = useState(false);
-  const [showExportDialog, setShowExportDialog] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
-  const [exportContext, setExportContext] = useState<{
-    type: 'all' | 'filter';
-    filterType?: string;
-    name?: string;
-  } | null>(null);
-
-  const handleFilterChange = (filter: typeof activeFilter) => {
+  return (filter: ActiveFilter) => {
     setActiveFilter(filter);
     clearActiveTags();
     setActiveCollection(null);
@@ -86,17 +72,26 @@ export function FilterSection() {
       setActiveTab(libraryTab.id);
     }
   };
+}
 
-  const handleEmptyTrash = async () => {
-    setShowEmptyTrashDialog(false);
-    try {
-      await emptyTrash();
-      setTrashedEntries([]);
-      setTrashCount(0);
-    } catch (err) {
-      console.error('Failed to empty trash:', err);
-    }
-  };
+export function FilterSection() {
+  const { activeFilter } = useUIStore();
+  const { entryCounts, activeCollectionId, activeTagIds, activeSavedSearchId } = useLibraryStore();
+  const handleFilterChange = useSelectFilter();
+
+  const [showExportDialog, setShowExportDialog] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportContext, setExportContext] = useState<{
+    type: 'all' | 'filter';
+    filterType?: string;
+    name?: string;
+  } | null>(null);
+
+  const isFilterActive = (filter: ActiveFilter) =>
+    activeFilter === filter &&
+    !activeCollectionId &&
+    activeTagIds.length === 0 &&
+    !activeSavedSearchId;
 
   const handleExportAllCslJson = async () => {
     try {
@@ -132,6 +127,7 @@ export function FilterSection() {
     try {
       const content = await exportAllToCslJson();
       await writeText(content);
+      toast.success('Copied CSL JSON');
     } catch (err) {
       console.error('Failed to copy CSL JSON:', err);
     }
@@ -141,6 +137,7 @@ export function FilterSection() {
     try {
       const content = await exportAllToBibtex();
       await writeText(content);
+      toast.success('Copied BibTeX');
     } catch (err) {
       console.error('Failed to copy BibTeX:', err);
     }
@@ -182,7 +179,7 @@ export function FilterSection() {
 
         const result = await exportToBiblatexWithFiles(entryIds, dirPath, options);
         toast.success(
-          `Exported ${result.entriesExported} entries, ${result.filesExported} files, ${result.notesExported} notes`
+          `Exported ${result.entriesExported} entries, ${result.filesExported} files, ${result.notesExported} notes`,
         );
         setShowExportDialog(false);
         setExportContext(null);
@@ -206,7 +203,7 @@ export function FilterSection() {
         const dirPath = outputDir.replace(/\/[^/]+$/, '');
         const result = await exportAllToBiblatexWithFiles(dirPath, options);
         toast.success(
-          `Exported ${result.entriesExported} entries, ${result.filesExported} files, ${result.notesExported} notes`
+          `Exported ${result.entriesExported} entries, ${result.filesExported} files, ${result.notesExported} notes`,
         );
         setShowExportDialog(false);
         setExportContext(null);
@@ -230,7 +227,9 @@ export function FilterSection() {
         try {
           const result = await exportLibraryArchive(filePath);
           toast.dismiss(loadingId);
-          toast.success(`Library backup exported (${result.entriesExported} entries, ${result.filesExported} files)`);
+          toast.success(
+            `Library backup exported (${result.entriesExported} entries, ${result.filesExported} files)`,
+          );
         } catch (err) {
           toast.dismiss(loadingId);
           throw err;
@@ -242,95 +241,157 @@ export function FilterSection() {
     }
   };
 
-  const pdfCount = entryCounts.pdf;
-  const noteCount = entryCounts.note;
-
   return (
     <>
       <CollapsibleSection
-        title='Library'
+        title='Reading Desk'
         contextMenuContent={
-          <>
-            <ContextMenuItem disabled>
-              <FilePlus className='h-4 w-4 mr-2' />
-              Create New Reference
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuSub>
-              <ContextMenuSubTrigger>
-                <Download className='h-4 w-4 mr-2' />
-                Export Library
-              </ContextMenuSubTrigger>
-              <ContextMenuSubContent className='w-48'>
-                <ContextMenuItem onClick={handleExportAllCslJson}>
-                  <FileJson className='h-4 w-4 mr-2' />
-                  CSL JSON...
-                </ContextMenuItem>
-                <ContextMenuItem onClick={handleExportAllBibtex}>
-                  <FileCode className='h-4 w-4 mr-2' />
-                  BibTeX...
-                </ContextMenuItem>
-                <ContextMenuItem onClick={() => openBiblatexExportDialog({ type: 'all', name: 'library' })}>
-                  <FolderOpen className='h-4 w-4 mr-2' />
-                  BibLaTeX with Files...
-                </ContextMenuItem>
-                <ContextMenuItem onClick={handleExportLibraryArchive}>
-                  <Archive className='h-4 w-4 mr-2' />
-                  Wren Library Backup (.wren)...
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem onClick={handleCopyAllCslJson}>
-                  <Copy className='h-4 w-4 mr-2' />
-                  Copy as CSL JSON
-                </ContextMenuItem>
-                <ContextMenuItem onClick={handleCopyAllBibtex}>
-                  <Copy className='h-4 w-4 mr-2' />
-                  Copy as BibTeX
-                </ContextMenuItem>
-              </ContextMenuSubContent>
-            </ContextMenuSub>
-          </>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <Download className='h-4 w-4 mr-2' />
+              Export Library
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent className='w-48'>
+              <ContextMenuItem onClick={handleExportAllCslJson}>
+                <FileJson className='h-4 w-4 mr-2' />
+                CSL JSON...
+              </ContextMenuItem>
+              <ContextMenuItem onClick={handleExportAllBibtex}>
+                <FileCode className='h-4 w-4 mr-2' />
+                BibTeX...
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => openBiblatexExportDialog({ type: 'all', name: 'library' })}>
+                <FolderOpen className='h-4 w-4 mr-2' />
+                BibLaTeX with Files...
+              </ContextMenuItem>
+              <ContextMenuItem onClick={handleExportLibraryArchive}>
+                <Archive className='h-4 w-4 mr-2' />
+                Wren Library Backup (.wren)...
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+              <ContextMenuItem onClick={handleCopyAllCslJson}>
+                <Copy className='h-4 w-4 mr-2' />
+                Copy as CSL JSON
+              </ContextMenuItem>
+              <ContextMenuItem onClick={handleCopyAllBibtex}>
+                <Copy className='h-4 w-4 mr-2' />
+                Copy as BibTeX
+              </ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
         }
       >
-        <FilterItemWithExportMenu filterType='all' fileName='all-items' label='Export All Items'>
+        <FilterItemWithExportMenu filterType='inbox' fileName='inbox' label='Export Inbox'>
           <SidebarItem
-            icon={<sidebarIcons.allItems className='h-4 w-4' />}
-            label='All Items'
+            icon={<sidebarIcons.inbox className='h-3.5 w-3.5' />}
+            label='Inbox'
+            count={entryCounts.inbox}
+            active={isFilterActive('inbox')}
+            onClick={() => handleFilterChange('inbox')}
+            allowContextMenu
+          />
+        </FilterItemWithExportMenu>
+        <FilterItemWithExportMenu filterType='reading' fileName='reading' label='Export Reading'>
+          <SidebarItem
+            icon={<sidebarIcons.reading className='h-3.5 w-3.5' />}
+            label='Reading'
+            count={entryCounts.reading}
+            active={isFilterActive('reading')}
+            onClick={() => handleFilterChange('reading')}
+            allowContextMenu
+          />
+        </FilterItemWithExportMenu>
+        <FilterItemWithExportMenu filterType='all' fileName='all-papers' label='Export All Papers'>
+          <SidebarItem
+            icon={<sidebarIcons.allPapers className='h-3.5 w-3.5' />}
+            label='All Papers'
             count={entryCounts.total}
-            active={activeFilter === 'all'}
+            active={isFilterActive('all')}
             onClick={() => handleFilterChange('all')}
             allowContextMenu
           />
         </FilterItemWithExportMenu>
-        <FilterItemWithExportMenu filterType='pdfs' fileName='pdfs' label='Export PDFs'>
+        <FilterItemWithExportMenu filterType='notes' fileName='notebooks' label='Export Notebooks'>
           <SidebarItem
-            icon={<sidebarIcons.pdfs className='h-4 w-4 text-red-500' />}
-            label='PDFs'
-            count={pdfCount}
-            active={activeFilter === 'pdfs'}
-            onClick={() => handleFilterChange('pdfs')}
-            allowContextMenu
-          />
-        </FilterItemWithExportMenu>
-        <FilterItemWithExportMenu filterType='notes' fileName='notes' label='Export Notes'>
-          <SidebarItem
-            icon={<sidebarIcons.notes className='h-4 w-4 text-amber-500' />}
-            label='Notes'
-            count={noteCount}
-            active={activeFilter === 'notes'}
+            icon={<sidebarIcons.notebooks className='h-3.5 w-3.5' />}
+            label='Notebooks'
+            count={entryCounts.note}
+            active={isFilterActive('notes')}
             onClick={() => handleFilterChange('notes')}
             allowContextMenu
           />
         </FilterItemWithExportMenu>
+      </CollapsibleSection>
+
+      <ExportOptionsDialog
+        open={showExportDialog}
+        onClose={() => {
+          setShowExportDialog(false);
+          setExportContext(null);
+        }}
+        onExport={exportContext?.type === 'all' ? handleExportAllBiblatexWithFiles : handleExportBiblatexWithFiles}
+        entryCount={entryCounts.total}
+        isExporting={isExporting}
+      />
+    </>
+  );
+}
+
+/** Quiet bottom utility strip for Archive and Trash */
+export function SidebarFooter() {
+  const { activeFilter } = useUIStore();
+  const {
+    entryCounts,
+    trashCount,
+    setTrashCount,
+    setTrashedEntries,
+    activeCollectionId,
+    activeTagIds,
+    activeSavedSearchId,
+  } = useLibraryStore();
+  const handleFilterChange = useSelectFilter();
+  const [showEmptyTrashDialog, setShowEmptyTrashDialog] = useState(false);
+
+  const isFilterActive = (filter: ActiveFilter) =>
+    activeFilter === filter &&
+    !activeCollectionId &&
+    activeTagIds.length === 0 &&
+    !activeSavedSearchId;
+
+  const handleEmptyTrash = async () => {
+    setShowEmptyTrashDialog(false);
+    try {
+      await emptyTrash();
+      setTrashedEntries([]);
+      setTrashCount(0);
+    } catch (err) {
+      console.error('Failed to empty trash:', err);
+    }
+  };
+
+  return (
+    <>
+      <div className='shrink-0 border-t border-sidebar-border/60 px-2 py-1.5 space-y-0.5'>
+        <FilterItemWithExportMenu filterType='archived' fileName='archive' label='Export Archive'>
+          <SidebarItem
+            icon={<sidebarIcons.archive className='h-3.5 w-3.5' />}
+            label='Archive'
+            count={entryCounts.archived}
+            active={isFilterActive('archived')}
+            onClick={() => handleFilterChange('archived')}
+            allowContextMenu
+          />
+        </FilterItemWithExportMenu>
+
         <DroppableTrash>
           <ContextMenu>
             <ContextMenuTrigger asChild>
               <div className='w-full overflow-hidden'>
                 <SidebarItem
-                  icon={<sidebarIcons.trash className='h-4 w-4 text-pink-600' />}
+                  icon={<sidebarIcons.trash className='h-3.5 w-3.5' />}
                   label='Trash'
                   count={trashCount}
-                  active={activeFilter === 'trash'}
+                  active={isFilterActive('trash')}
                   onClick={() => handleFilterChange('trash')}
                   allowContextMenu
                 />
@@ -348,15 +409,15 @@ export function FilterSection() {
             </ContextMenuContent>
           </ContextMenu>
         </DroppableTrash>
-      </CollapsibleSection>
+      </div>
 
       <Dialog open={showEmptyTrashDialog} onOpenChange={setShowEmptyTrashDialog}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Empty Trash?</DialogTitle>
             <DialogDescription>
-              This will permanently delete {trashCount} {trashCount === 1 ? 'item' : 'items'} and
-              their files. This action cannot be undone.
+              This permanently deletes {trashCount} {trashCount === 1 ? 'item' : 'items'} and
+              their files. You cannot undo this action.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -369,17 +430,6 @@ export function FilterSection() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      <ExportOptionsDialog
-        open={showExportDialog}
-        onClose={() => {
-          setShowExportDialog(false);
-          setExportContext(null);
-        }}
-        onExport={exportContext?.type === 'all' ? handleExportAllBiblatexWithFiles : handleExportBiblatexWithFiles}
-        entryCount={entryCounts.total}
-        isExporting={isExporting}
-      />
     </>
   );
 }

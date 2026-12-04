@@ -2,7 +2,6 @@ import { Command } from "cmdk";
 import {
   FolderPlus, FolderMinus, Plus, Tag, Download, Library,
 } from "lucide-react";
-import { IconTagOff } from "@tabler/icons-react";
 import type { CommandsProps } from "./types";
 import { SubMenuShell, EmptyMessage, CollectionIcon, TagIcon } from "./shared";
 
@@ -127,7 +126,7 @@ export function RemoveTagPicker({ props }: { props: CommandsProps }) {
   const relevantTags = activeTagIds.length > 0 ? tags.filter(t => activeTagIds.includes(t.id)) : tags;
   return (
     <SubMenuShell
-      icon={<IconTagOff className="h-5 w-5 text-primary shrink-0" />}
+      icon={<Tag className="h-5 w-5 text-primary shrink-0" />}
       title="Remove Tag"
       onBack={() => setSubMenu(null)}
       onBackdropClick={() => { setSubMenu(null); setCommandPaletteOpen(false); }}

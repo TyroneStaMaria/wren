@@ -78,23 +78,23 @@ pub struct ParsePdfFileRequest {
 #[serde(rename_all = "camelCase")]
 pub struct Citation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    authors: Vec<String>,
+    pub(crate) authors: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    date: Option<String>,
+    pub(crate) date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    doi: Option<String>,
+    pub(crate) doi: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    arxiv_id: Option<String>,
+    pub(crate) arxiv_id: Option<String>,
     #[serde(rename = "abstract", skip_serializing_if = "Option::is_none")]
-    abstract_text: Option<String>,
+    pub(crate) abstract_text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    publication_title: Option<String>,
+    pub(crate) publication_title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    volume: Option<String>,
+    pub(crate) volume: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    issue: Option<String>,
+    pub(crate) issue: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pages: Option<String>,
+    pub(crate) pages: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -123,16 +123,20 @@ pub struct MetadataRequest {
 #[derive(Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MetadataResult {
+    #[serde(skip)]
+    pub(crate) item_type: Option<&'static str>,
+    #[serde(skip)]
+    pub(crate) extra_fields: HashMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    title: Option<String>,
+    pub(crate) title: Option<String>,
     #[serde(flatten)]
-    citation: Citation,
+    pub(crate) citation: Citation,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pdf_url: Option<String>,
+    pub(crate) pdf_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    page_count: Option<i32>,
+    pub(crate) page_count: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    source: Option<String>,
+    pub(crate) source: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -225,7 +229,7 @@ pub async fn save(
                 creators: Some(authors.iter().map(|name| parse_creator_input(name)).collect()),
                 fields: Some(fields),
             };
-            let (id, key) = insert_new_entry(&mut tx, &input)
+            let (id, key) = insert_new_entry(&mut tx, &input, None)
                 .await
                 .map_err(save_error)?;
             sqlx::query("UPDATE entries SET access_date = datetime('now') WHERE id = ?")
@@ -751,7 +755,7 @@ async fn save_pdf_bytes(
                 creators: Some(creator_inputs.clone()),
                 fields: Some(fields),
             };
-            let (id, key) = insert_new_entry(&mut tx, &input)
+            let (id, key) = insert_new_entry(&mut tx, &input, None)
                 .await
                 .map_err(save_error)?;
             sqlx::query("UPDATE entries SET access_date = datetime('now') WHERE id = ?")
@@ -942,7 +946,7 @@ pub async fn resolve_doi(Json(request): Json<DoiRequest>) -> Result<Json<DoiResu
     }))
 }
 
-async fn find_existing_entry(
+pub(crate) async fn find_existing_entry(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     normalized_url: &str,
     raw_url: &str,
@@ -1083,7 +1087,7 @@ async fn backfill_existing_entry(
     Ok(())
 }
 
-fn build_entry_fields(
+pub(crate) fn build_entry_fields(
     doi: Option<&str>,
     arxiv_id: Option<&str>,
     abstract_text: Option<&str>,
@@ -1301,6 +1305,8 @@ fn merge_pdf_and_remote(
     let final_arxiv = arxiv_id.or_else(|| remote.as_ref().and_then(|r| r.citation.arxiv_id.clone()));
 
     MetadataResult {
+        item_type: None,
+        extra_fields: HashMap::new(),
         title,
         citation: Citation {
             authors,
@@ -1319,7 +1325,7 @@ fn merge_pdf_and_remote(
     }
 }
 
-async fn resolve_best_metadata(
+pub(crate) async fn resolve_best_metadata(
     doi: Option<&str>,
     arxiv_id: Option<&str>,
 ) -> Option<MetadataResult> {
@@ -1442,6 +1448,14 @@ async fn fetch_doi_csl(doi: &str) -> Result<MetadataResult, ()> {
         return Err(());
     }
     let item = response.json::<CslJsonItem>().await.map_err(|_| ())?;
+    let item_type = item.item_type.as_deref().map(|kind| {
+        crate::commands::import::csl_type_to_item_type_with_item(kind, Some(&item))
+    });
+    let extra_fields = [
+        ("publisher", item.publisher.as_deref()),
+        ("ISBN", item.isbn.as_deref()),
+        ("ISSN", item.issn.as_deref()),
+    ].into_iter().filter_map(|(key, value)| Some((key.into(), nonempty(value?)?))).collect();
     let authors = item
         .author
         .unwrap_or_default()
@@ -1480,6 +1494,8 @@ async fn fetch_doi_csl(doi: &str) -> Result<MetadataResult, ()> {
         pdf_url: None,
         page_count: None,
         source: Some("doi".to_owned()),
+        item_type,
+        extra_fields,
     })
 }
 
@@ -1593,6 +1609,8 @@ async fn fetch_openalex_by_doi(doi: &str) -> Result<MetadataResult, ()> {
         pdf_url,
         page_count: None,
         source: Some("openalex".to_owned()),
+        item_type: None,
+        extra_fields: HashMap::new(),
     })
 }
 
@@ -1683,7 +1701,12 @@ pub(crate) fn parse_arxiv_atom_xml(xml: &str, arxiv_id: &str) -> Option<Metadata
     let doi = extract_xml_tag(entry, "arxiv:doi")
         .and_then(|d| normalize_doi(&d).ok())
         .or_else(|| {
-            let base_id = arxiv_id.split('v').next().unwrap_or(arxiv_id);
+            let base_id = arxiv_id
+                .rsplit_once('v')
+                .filter(|(_, version)| {
+                    !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit())
+                })
+                .map_or(arxiv_id, |(base, _)| base);
             Some(format!("10.48550/arxiv.{}", base_id.to_ascii_lowercase()))
         });
     let publication_title = extract_xml_tag(entry, "arxiv:journal_ref")
@@ -1707,6 +1730,8 @@ pub(crate) fn parse_arxiv_atom_xml(xml: &str, arxiv_id: &str) -> Option<Metadata
         pdf_url: Some(format!("https://arxiv.org/pdf/{arxiv_id}.pdf")),
         page_count: None,
         source: Some("arxiv".to_owned()),
+        item_type: None,
+        extra_fields: HashMap::new(),
     })
 }
 
@@ -1784,7 +1809,7 @@ fn nonempty(value: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-fn web_url(raw: &str) -> Option<Url> {
+pub(crate) fn web_url(raw: &str) -> Option<Url> {
     let mut url = Url::parse(raw.trim()).ok()?;
     if !matches!(url.scheme(), "http" | "https")
         || url.host_str().is_none()
@@ -1797,48 +1822,52 @@ fn web_url(raw: &str) -> Option<Url> {
     Some(url)
 }
 
-fn normalize_arxiv_id(raw: &str) -> Option<String> {
-    let trimmed = raw
-        .trim()
-        .trim_start_matches("arXiv:")
-        .trim_start_matches("arxiv:")
-        .trim_end_matches(".pdf")
-        .trim();
-    if trimmed.is_empty() || trimmed.len() > 64 {
+pub(crate) fn normalize_arxiv_id(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let id = raw
+        .split_once(':')
+        .filter(|(prefix, _)| prefix.eq_ignore_ascii_case("arxiv"))
+        .map_or(raw, |(_, id)| id.trim());
+    let id = id
+        .rsplit_once('.')
+        .filter(|(_, extension)| extension.eq_ignore_ascii_case("pdf"))
+        .map_or(id, |(stem, _)| stem);
+    if id.is_empty() || id.len() > 64 {
         return None;
     }
-    // Modern ID: YYMM.NNNNN(vN)?
-    if let Some((left, right)) = trimmed.split_once('.')
-        && left.len() == 4
-        && left.bytes().all(|b| b.is_ascii_digit())
-    {
-        let (num, ver) = right.split_once('v').unwrap_or((right, ""));
-        if (4..=5).contains(&num.len())
-            && num.bytes().all(|b| b.is_ascii_digit())
-            && (ver.is_empty() || ver.bytes().all(|b| b.is_ascii_digit()))
-        {
-            return Some(trimmed.to_owned());
-        }
+    let (prefix, number, separator, number_length) =
+        if let Some((archive, number)) = id.split_once('/') {
+            if archive.is_empty()
+                || !archive
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+            {
+                return None;
+            }
+            (archive, number, '/', 7..=7)
+        } else {
+            let (year_month, number) = id.split_once('.')?;
+            if year_month.len() != 4 || !year_month.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            (year_month, number, '.', 4..=5)
+        };
+    let (sequence, version) = number
+        .split_once(['v', 'V'])
+        .map_or((number, None), |(sequence, version)| (sequence, Some(version)));
+    if !number_length.contains(&sequence.len()) || !sequence.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
     }
-    // Legacy ID: archive/YYMMNNN(vN)?
-    if let Some((archive, num_part)) = trimmed.split_once('/')
-        && !archive.is_empty()
-        && archive
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
-    {
-        let (num, ver) = num_part.split_once('v').unwrap_or((num_part, ""));
-        if num.len() == 7
-            && num.bytes().all(|b| b.is_ascii_digit())
-            && (ver.is_empty() || ver.bytes().all(|b| b.is_ascii_digit()))
-        {
-            return Some(trimmed.to_owned());
+    if let Some(version) = version {
+        if version.is_empty() || !version.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
         }
+        return Some(format!("{prefix}{separator}{sequence}v{version}"));
     }
-    None
+    Some(id.to_owned())
 }
 
-fn normalize_doi(raw: &str) -> Result<String, ()> {
+pub(crate) fn normalize_doi(raw: &str) -> Result<String, ()> {
     let value = raw.trim().to_ascii_lowercase();
     let doi = [
         "https://doi.org/",

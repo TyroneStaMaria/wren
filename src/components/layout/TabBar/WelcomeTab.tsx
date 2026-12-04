@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { FolderOpen, Command, ArrowRight } from "lucide-react";
+import { FolderOpen, Command, ArrowRight, Library } from "lucide-react";
 import { sidebarIcons } from "@/lib/icons";
-import { IconLibrary } from "@tabler/icons-react";
 import { AppLogo } from "@/components/ui/AppLogo";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
@@ -159,7 +158,7 @@ export function WelcomeTab() {
             />
 
             <QuickAction
-              icon={<IconLibrary className="h-5 w-5" />}
+              icon={<Library className="h-5 w-5" />}
               title="Import from Zotero"
               description="Import BibLaTeX export with files"
               onClick={handleImportBiblatex}

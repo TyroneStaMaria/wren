@@ -18,12 +18,11 @@ import {
   Paperclip,
   RefreshCw,
   StickyNote,
-  Sparkles,
   CircleCheck,
   Cpu,
   Archive,
+  Tag,
 } from 'lucide-react';
-import { IconTagOff } from '@tabler/icons-react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -208,7 +207,7 @@ export function EntryContextMenuContent({ entry, onClose, onShowExportDialog }: 
       )}
       {activeFilter.type === 'tag' && activeTagIds.length > 0 && (
         <DropdownMenuItem onClick={handleRemoveActiveTag}>
-          <IconTagOff className='h-4 w-4 mr-2' />
+          <Tag className='h-4 w-4 mr-2' />
           {isMultiSelect
             ? `Remove Tag from ${targetIds.length} Items`
             : activeTagIds.length > 1
@@ -270,7 +269,7 @@ export function EntryContextMenuContent({ entry, onClose, onShowExportDialog }: 
       <DropdownMenuSeparator />
 
       <DropdownMenuItem onClick={handleParseWithAI}>
-        <Sparkles className='h-4 w-4 mr-2' />
+        <Cpu className='h-4 w-4 mr-2' />
         {isMultiSelect ? `Parse Attachments (${targetIds.length} Entries)` : 'Parse Attachments with AI'}
         {!isMultiSelect && entry.hasStructuredContent && (
           <CircleCheck className='h-4 w-4 ml-1 text-green-600' />
@@ -485,7 +484,7 @@ export function EntryContextMenu({ entry, children }: EntryContextMenuProps) {
         )}
         {activeFilter.type === 'tag' && activeTagIds.length > 0 && (
           <ContextMenuItem onClick={handleRemoveActiveTag}>
-            <IconTagOff className='h-4 w-4 mr-2' />
+            <Tag className='h-4 w-4 mr-2' />
             {isMultiSelect
               ? `Remove Tag from ${targetIds.length} Items`
               : activeTagIds.length > 1
@@ -547,7 +546,7 @@ export function EntryContextMenu({ entry, children }: EntryContextMenuProps) {
         <ContextMenuSeparator />
 
         <ContextMenuItem onClick={handleParseWithAI}>
-          <Sparkles className='h-4 w-4 mr-2' />
+          <Cpu className='h-4 w-4 mr-2' />
           {isMultiSelect ? `Parse Attachments (${targetIds.length} Entries)` : 'Parse Attachments with AI'}
           {!isMultiSelect && entry.hasStructuredContent && (
             <CircleCheck className='h-4 w-4 ml-1 text-green-600' />

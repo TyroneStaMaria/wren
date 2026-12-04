@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { buildEntryLink } from "@/lib/wrenLinks";
 import { Command } from "cmdk";
 import {
   FileText,
@@ -149,7 +150,7 @@ export function SlashSearchPanel({
     } else {
       onSelect({
         label: entry.title,
-        url: `wren-entry:${entry.id}`,
+        url: buildEntryLink(entry.key),
       });
     }
   };

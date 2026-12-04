@@ -79,12 +79,6 @@
   cursor: grabbing !important;
 }
 
-/* Disable annotation interactivity in pan mode */
-.pdf-viewer-container[data-viewer-mode="pan"] .PdfHighlighter__highlight-layer,
-.pdf-viewer-container[data-viewer-mode="pan"] .PdfHighlighter__highlight-layer * {
-  pointer-events: none !important;
-}
-
 /* Allow text selection to pass through highlights while selecting */
 .pdf-viewer-container[data-selecting="true"] .PdfHighlighter__highlight-layer,
 .pdf-viewer-container[data-selecting="true"] .PdfHighlighter__highlight-layer * {

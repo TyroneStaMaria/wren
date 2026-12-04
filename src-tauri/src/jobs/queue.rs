@@ -57,6 +57,18 @@ impl JobQueue {
         payload: serde_json::Value,
         priority: i32,
     ) -> Result<String, String> {
+        let id = Self::insert_pending_job(&self.db, job_type, title, payload, priority).await?;
+        self.notify_enqueued(&id).await;
+        Ok(id)
+    }
+
+    pub(crate) async fn insert_pending_job<'e>(
+        db: impl sqlx::SqliteExecutor<'e>,
+        job_type: JobType,
+        title: Option<String>,
+        payload: serde_json::Value,
+        priority: i32,
+    ) -> Result<String, String> {
         let id = uuid::Uuid::new_v4().to_string();
         let display_title = title.unwrap_or_else(|| job_type.display_name().to_string());
 
@@ -69,13 +81,16 @@ impl JobQueue {
         .bind(&display_title)
         .bind(payload.to_string())
         .bind(priority)
-        .execute(&self.db)
+        .execute(db)
         .await
         .map_err(|e| e.to_string())?;
 
-        self.emit_job_update(&id).await;
-        self.notify.notify_one();
         Ok(id)
+    }
+
+    pub(crate) async fn notify_enqueued(&self, id: &str) {
+        self.emit_job_update(id).await;
+        self.notify.notify_one();
     }
 
     /// Start the background scheduler loop.

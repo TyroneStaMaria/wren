@@ -65,6 +65,7 @@ pub struct ImportDetailProgress {
 pub async fn import_pdf(
     state: State<'_, AppState>,
     file_path: String,
+    collection_id: Option<i64>,
 ) -> Result<ImportResult, String> {
     let source_path = PathBuf::from(&file_path);
 
@@ -72,7 +73,7 @@ pub async fn import_pdf(
         return Err(format!("File not found: {}", file_path));
     }
 
-    import_single_pdf(&state, &source_path).await
+    import_single_pdf_with_handle(&state, &source_path, None, collection_id).await
 }
 
 /// Import multiple PDF files
@@ -81,6 +82,7 @@ pub async fn import_pdfs(
     state: State<'_, AppState>,
     app_handle: AppHandle,
     file_paths: Vec<String>,
+    collection_id: Option<i64>,
 ) -> Result<Vec<ImportResult>, String> {
     let mut results = Vec::new();
 
@@ -101,7 +103,7 @@ pub async fn import_pdfs(
             continue;
         }
 
-        match import_single_pdf_with_handle(&state, &source_path, Some(&app_handle)).await {
+        match import_single_pdf_with_handle(&state, &source_path, Some(&app_handle), collection_id).await {
             Ok(result) => results.push(result),
             Err(e) => results.push(ImportResult {
                 id: 0,
@@ -139,7 +141,7 @@ pub async fn import_folder(
 
     let mut results = Vec::new();
     for path in pdf_paths {
-        match import_single_pdf_with_handle(&state, &path, Some(&app_handle)).await {
+        match import_single_pdf_with_handle(&state, &path, Some(&app_handle), None).await {
             Ok(result) => results.push(result),
             Err(e) => results.push(ImportResult {
                 id: 0,
@@ -174,18 +176,11 @@ fn collect_pdfs(folder: &Path, paths: &mut Vec<PathBuf>) {
 }
 
 /// Import a single PDF file into the new entry/attachment model
-async fn import_single_pdf(
-    state: &State<'_, AppState>,
-    source_path: &Path,
-) -> Result<ImportResult, String> {
-    import_single_pdf_with_handle(state, source_path, None).await
-}
-
-/// Import a single PDF file with optional app handle for progress events
 async fn import_single_pdf_with_handle(
     state: &State<'_, AppState>,
     source_path: &Path,
     app_handle: Option<&AppHandle>,
+    collection_id: Option<i64>,
 ) -> Result<ImportResult, String> {
     // Check file size before reading (reject files > 500MB)
     const MAX_FILE_SIZE: u64 = 500 * 1024 * 1024;
@@ -208,7 +203,8 @@ async fn import_single_pdf_with_handle(
 
     // Check for duplicate by hash in new attachments table
     let existing: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT id, entry_id FROM attachments WHERE file_hash = ?"
+        "SELECT a.id, a.entry_id FROM attachments a JOIN entries e ON e.id = a.entry_id
+         WHERE a.file_hash = ? AND e.is_deleted = 0 ORDER BY a.id LIMIT 1"
     )
     .bind(&file_hash)
     .fetch_optional(&state.db)
@@ -216,6 +212,13 @@ async fn import_single_pdf_with_handle(
     .map_err(|e| e.to_string())?;
 
     if let Some((attachment_id, entry_id)) = existing {
+        if collection_id.is_some() {
+            let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
+            super::identifier::add_to_collection(&mut tx, entry_id, collection_id).await?;
+            tx.commit().await.map_err(|e| e.to_string())?;
+            let library_path = state.library_path.read().await;
+            crate::sync::writer::sync_entry_json(&state.db, &library_path, entry_id).await;
+        }
         // Return existing entry/attachment info
         let row = sqlx::query(
             "SELECT e.id, e.key, e.title, a.file_path
@@ -345,7 +348,7 @@ async fn import_single_pdf_with_handle(
     .map_err(|e| e.to_string())?;
 
     // Wrap entry + creators + fields + attachment inserts in a transaction
-    let mut tx = state.db.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await.map_err(|e| e.to_string())?;
 
     // Insert entry
     let entry_result = sqlx::query(
@@ -511,6 +514,15 @@ async fn import_single_pdf_with_handle(
 
     let attachment_id: i64 = attachment_result.get("id");
 
+    sqlx::query("UPDATE entries SET total_pages = ? WHERE id = ?")
+        .bind(metadata.page_count)
+        .bind(entry_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::db::citekeys::assign_citekey(&mut tx, entry_id, None).await.map_err(|e| e.to_string())?;
+    super::identifier::add_to_collection(&mut tx, entry_id, collection_id).await?;
+
     // Commit the transaction (entry + creators + fields + attachment all inserted)
     tx.commit().await.map_err(|e| e.to_string())?;
 
@@ -522,6 +534,7 @@ async fn import_single_pdf_with_handle(
         tracing::warn!("Failed to refresh entries_fts for entry {}: {}", entry_id, e);
     }
 
+    crate::sync::writer::sync_entry_json(&state.db, &library_path, entry_id).await;
     tracing::info!("Imported PDF: {} (entry: {}, attachment: {})", final_title, entry_key, attachment_key);
 
     // Index entry metadata for full-text search
@@ -649,7 +662,7 @@ fn is_arxiv_entry(entry: &Entry) -> bool {
 }
 
 /// Map biblatex EntryType to Wren item type string
-fn entry_type_to_item_type(entry: &Entry) -> &'static str {
+pub(crate) fn entry_type_to_item_type(entry: &Entry) -> &'static str {
     // Special handling for misc/other types - check if it's actually arXiv
     match entry.entry_type {
         EntryType::Misc | EntryType::Online | EntryType::Unknown(_) => {
@@ -681,7 +694,7 @@ fn entry_type_to_item_type(entry: &Entry) -> &'static str {
 }
 
 /// Get a field value as a string from an entry using the raw chunks
-fn get_field_string(entry: &Entry, field: &str) -> Option<String> {
+pub(crate) fn get_field_string(entry: &Entry, field: &str) -> Option<String> {
     entry.get(field).and_then(|chunks| {
         let s = chunks_to_string(chunks);
         if s.is_empty() { None } else { Some(s) }
@@ -865,6 +878,8 @@ pub async fn import_bibtex(
                 }
         }
 
+        crate::db::citekeys::assign_for_import(&state.db, entry_id, Some(&entry.key)).await.map_err(|e| e.to_string())?;
+
         // Index entry metadata for full-text search
         let creators_str: String = entry.author()
             .ok()
@@ -929,7 +944,7 @@ pub struct CslJsonImportResult {
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct CslJsonItem {
     #[serde(rename = "type")]
-    item_type: Option<String>,
+    pub(crate) item_type: Option<String>,
     pub(crate) title: Option<String>,
     pub(crate) author: Option<Vec<CslJsonName>>,
     editor: Option<Vec<CslJsonName>>,
@@ -940,16 +955,16 @@ pub(crate) struct CslJsonItem {
     url: Option<String>,
     #[serde(rename = "container-title")]
     pub(crate) container_title: Option<String>,
-    publisher: Option<String>,
+    pub(crate) publisher: Option<String>,
     pub(crate) volume: Option<StringOrNumber>,
     pub(crate) issue: Option<StringOrNumber>,
     pub(crate) page: Option<String>,
     #[serde(rename = "abstract")]
     pub(crate) abstract_text: Option<String>,
     #[serde(rename = "ISBN")]
-    isbn: Option<String>,
+    pub(crate) isbn: Option<String>,
     #[serde(rename = "ISSN")]
-    issn: Option<String>,
+    pub(crate) issn: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -997,7 +1012,7 @@ impl std::fmt::Display for StringOrNumber {
 }
 
 /// Map CSL JSON type to Wren item type (with optional item for arXiv detection)
-fn csl_type_to_item_type_with_item(csl_type: &str, item: Option<&CslJsonItem>) -> &'static str {
+pub(crate) fn csl_type_to_item_type_with_item(csl_type: &str, item: Option<&CslJsonItem>) -> &'static str {
     let csl_type_lower = csl_type.to_lowercase();
 
     // For unknown/misc types, check if it's actually an arXiv paper
@@ -1250,6 +1265,8 @@ pub async fn import_csl_json(
         if let Err(e) = crate::commands::entries::refresh_entry_fts(&state.db, entry_id).await {
             tracing::warn!("Failed to refresh entries_fts for entry {}: {}", entry_id, e);
         }
+
+        crate::db::citekeys::assign_for_import(&state.db, entry_id, None).await.map_err(|e| e.to_string())?;
 
         // Index entry metadata for full-text search
         let creators_str: String = item.author.as_ref()
@@ -1890,6 +1907,8 @@ pub async fn import_biblatex_with_files(
         if let Err(e) = crate::commands::entries::refresh_entry_fts(&state.db, entry_id).await {
             tracing::warn!("Failed to refresh entries_fts for entry {}: {}", entry_id, e);
         }
+
+        crate::db::citekeys::assign_for_import(&state.db, entry_id, Some(&bibtex_key)).await.map_err(|e| e.to_string())?;
 
         // Index entry metadata for full-text search
         let creators_str: String = entry.author()

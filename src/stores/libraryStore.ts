@@ -36,6 +36,10 @@ interface LibraryState {
   savedSearches: SavedSearch[];
   activeSavedSearchId: number | null;
   entryCounts: {
+    inbox: number;
+    reading: number;
+    read: number;
+    archived: number;
     total: number;
     pdf: number;
     note: number;
@@ -166,6 +170,10 @@ export const useLibraryStore = create<LibraryState>()((set) => ({
   savedSearches: [],
   activeSavedSearchId: null,
   entryCounts: {
+    inbox: 0,
+    reading: 0,
+    read: 0,
+    archived: 0,
     total: 0,
     pdf: 0,
     note: 0,

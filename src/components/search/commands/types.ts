@@ -1,6 +1,6 @@
 import type { Attachment, Collection, Tag as TagType } from "@/services/tauri";
 import type { Tab } from "@/stores/tabStore";
-import type { ViewMode, SortField, LibraryLayout, ColumnId, ColumnConfig } from "@/stores/uiStore";
+import type { ActiveFilter, ViewMode, SortField, LibraryLayout, ColumnId, ColumnConfig } from "@/stores/uiStore";
 
 export type ViewerContext = "library" | "pdf" | "epub" | "html" | "image" | "note" | "markdown" | "welcome" | "weblink" | "none";
 
@@ -99,7 +99,7 @@ export interface CommandsProps {
   collections: Collection[];
   tags: TagType[];
   selectedEntryIds: number[];
-  activeFilter: 'all' | 'pdfs' | 'notes' | 'recent' | 'untagged' | 'duplicates' | 'trash';
+  activeFilter: ActiveFilter;
   activeCollectionId: number | null;
   activeTagIds: number[];
   trashCount: number;
@@ -154,7 +154,7 @@ export interface CommandsProps {
     setTheme: (theme: "system" | "light" | "dark") => void;
     refreshLibrary: () => Promise<void>;
     setActiveSavedSearch: (id: number) => void;
-    setActiveFilter: (filter: 'all' | 'pdfs' | 'notes' | 'recent' | 'untagged' | 'duplicates' | 'trash') => void;
+    setActiveFilter: (filter: ActiveFilter) => void;
     reindexAttachment: (id: number, opts?: { forceOcr: boolean }) => Promise<void>;
     ragIndexAll: () => Promise<string>;
     ragRebuild: () => Promise<void>;

@@ -1,6 +1,6 @@
 import { Command } from "cmdk";
 import {
-  Search, FileText, FolderOpen, Plus, Tag, Sparkles,
+  Search, FileText, FolderOpen, Plus, Tag, Cpu,
   Trash2, FolderPlus, FolderMinus, RefreshCw, Copy, CopyPlus,
   ExternalLink, RotateCcw, Pencil, ZoomIn, ZoomOut, Maximize,
   RotateCw, Printer, PanelLeft, Bold, Italic, Strikethrough,
@@ -9,7 +9,6 @@ import {
   BookOpen, FileUp, Highlighter, MessageCircle, Paperclip,
 } from "lucide-react";
 import { toast } from "@/stores/toastStore";
-import { IconTagOff } from "@tabler/icons-react";
 import type { Collection, Tag as TagType } from "@/services/tauri";
 import type { CommandHandlers, SubMenu } from "./types";
 import { CommandItem, ShortcutBadge } from "./shared";
@@ -54,8 +53,8 @@ export function SelectedEntryCommands({
         <CommandItem
           value="remove tag label"
           onSelect={() => activeTagIds.length === 1 ? handlers.handleRemoveTag(activeTagIds[0]) : setSubMenu("removeTag")}
-          icon={<IconTagOff className="h-4 w-4 text-orange-500" />}
-          iconBg="bg-orange-500/10"
+          icon={<Tag className="h-4 w-4 text-muted-foreground" />}
+          iconBg="bg-muted"
           label="Remove Tag"
         />
       )}
@@ -138,8 +137,8 @@ export function SelectedEntryCommands({
         onSelect={handlers.handleParseWithAI}
         className="flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors aria-selected:bg-accent/50 hover:bg-accent/30"
       >
-        <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-purple-500/10">
-          <Sparkles className="h-4 w-4 text-purple-500" />
+        <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-muted">
+          <Cpu className="h-4 w-4 text-muted-foreground" />
         </div>
         <div className="flex-1">
           <span className="block text-sm font-medium">Parse Attachments with AI</span>

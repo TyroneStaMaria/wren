@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
+  AlignLeft,
   LayoutGrid,
-  List,
+  Table2,
   Plus,
   SortAsc,
   SortDesc,
@@ -9,6 +10,7 @@ import {
   FileText,
   FolderOpen,
   Library,
+  Link2,
   RotateCcw,
   Trash2,
   Check,
@@ -20,7 +22,6 @@ import {
   PanelRightClose,
 } from 'lucide-react';
 import { sidebarIcons } from '@/lib/icons';
-import { IconPaperclip, IconWorld } from '@tabler/icons-react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { open as openInBrowser } from '@tauri-apps/plugin-shell';
 import { Button } from '@/components/ui/button';
@@ -62,7 +63,9 @@ import {
   type BiblatexPreviewResult,
 } from '@/services/tauri';
 import { ImportPreviewDialog } from '@/components/dialogs/ImportPreviewDialog';
+import { AddByIdentifierDialog } from '@/components/dialogs/AddByIdentifierDialog';
 import { toast } from '@/stores/toastStore';
+import { EntryEditorialList } from './EntryEditorialList';
 import { EntryTable } from './EntryTable';
 import { EntryCardView } from './EntryCardView';
 import { ColumnConfigDropdown } from './ColumnConfigDropdown';
@@ -115,7 +118,7 @@ export function MiddlePane() {
   const { importFiles, importFolder } = useImport();
   const { refresh } = useLibrarySync();
 
-  const viewMode = viewModeByFilter[activeFilter];
+  const viewMode = viewModeByFilter[activeFilter] ?? 'editorial';
 
   const activeTags = useMemo(() =>
     activeTagIds.length > 0
@@ -132,6 +135,9 @@ export function MiddlePane() {
   const isTagView = libraryFilter.type === 'tag';
   const isEmptyTagMode = isTagView && activeTagIds.length === 0;
   const isCollectionView = Boolean(activeCollectionId);
+
+  // Add by identifier dialog state
+  const [showAddIdentifier, setShowAddIdentifier] = useState(false);
 
   // Trash state
   const [showEmptyTrashDialog, setShowEmptyTrashDialog] = useState(false);
@@ -440,26 +446,6 @@ export function MiddlePane() {
     sortedEntries.filter((e) => e.tags.length === 0).forEach((e) => selectEntry(e.id, true));
   }, [sortedEntries, selectEntry, clearSelection]);
 
-  const handleSelectNoAttachments = useCallback(() => {
-    clearSelection();
-    sortedEntries.filter((e) => e.attachmentCount === 0).forEach((e) => selectEntry(e.id, true));
-  }, [sortedEntries, selectEntry, clearSelection]);
-
-  const handleSelectNoPdfs = useCallback(() => {
-    clearSelection();
-    sortedEntries.filter((e) => !e.hasPdf).forEach((e) => selectEntry(e.id, true));
-  }, [sortedEntries, selectEntry, clearSelection]);
-
-  const handleSelectNoNotes = useCallback(() => {
-    clearSelection();
-    sortedEntries.filter((e) => !e.hasNote).forEach((e) => selectEntry(e.id, true));
-  }, [sortedEntries, selectEntry, clearSelection]);
-
-  const handleSelectNoWeblinks = useCallback(() => {
-    clearSelection();
-    sortedEntries.filter((e) => !e.hasWeblink).forEach((e) => selectEntry(e.id, true));
-  }, [sortedEntries, selectEntry, clearSelection]);
-
   const handleEntryDoubleClick = async (entryId: number) => {
     // Don't open trashed entries - user should restore first
     if (isTrashView) return;
@@ -596,10 +582,18 @@ export function MiddlePane() {
     }
 
     switch (activeFilter) {
+      case 'inbox':
+        return 'Inbox';
+      case 'reading':
+        return 'Reading';
+      case 'read':
+        return 'Read';
+      case 'archived':
+        return 'Archive';
       case 'pdfs':
         return 'PDFs';
       case 'notes':
-        return 'Notes';
+        return 'Notebooks';
       case 'recent':
         return 'Recently Added';
       case 'untagged':
@@ -609,7 +603,7 @@ export function MiddlePane() {
       case 'duplicates':
         return 'Duplicates';
       default:
-        return 'All Items';
+        return 'All Papers';
     }
   };
 
@@ -619,10 +613,10 @@ export function MiddlePane() {
       <div className='flex items-center justify-between px-4 py-2 border-b bg-background'>
         <div className='flex items-center gap-2'>
           <h2 className='font-semibold text-sm'>{getFilterTitle()}</h2>
-          <span className='text-xs text-muted-foreground'>
+          <span className='text-xs font-mono tabular-nums text-muted-foreground'>
             {isTrashView || totalCount <= loadedCount
-              ? `${loadedCount} ${loadedCount !== 1 ? 'entries' : 'entry'}`
-              : `${loadedCount} of ${totalCount} entries`}
+              ? `${loadedCount}`
+              : `${loadedCount}/${totalCount}`}
           </span>
         </div>
 
@@ -652,29 +646,12 @@ export function MiddlePane() {
                   Select All
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleSelectPdfs}>
-                  <sidebarIcons.pdfs className='h-4 w-4 mr-2 text-red-500' />
+                  <sidebarIcons.pdfs className='h-4 w-4 mr-2 text-muted-foreground' />
                   Select PDFs
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleSelectUntagged}>
                   <Square className='h-4 w-4 mr-2' />
                   Select Untagged
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={handleSelectNoAttachments}>
-                  <IconPaperclip className='h-4 w-4 mr-2 text-muted-foreground' />
-                  Select No Attachments
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleSelectNoPdfs}>
-                  <sidebarIcons.pdfs className='h-4 w-4 mr-2 text-red-500' />
-                  Select No PDFs
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleSelectNoNotes}>
-                  <sidebarIcons.notes className='h-4 w-4 mr-2 text-amber-500' />
-                  Select No Notes
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleSelectNoWeblinks}>
-                  <IconWorld className='h-4 w-4 mr-2 text-blue-500' />
-                  Select No Weblinks
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -816,18 +793,29 @@ export function MiddlePane() {
               <Button
                 variant='ghost'
                 size='icon-sm'
-                onClick={() => setViewMode('list')}
-                className={cn('h-7 w-7 rounded-r-none', viewMode === 'list' && 'bg-accent')}
+                title='Editorial list'
+                onClick={() => setViewMode('editorial')}
+                className={cn('h-7 w-7 rounded-r-none', viewMode === 'editorial' && 'bg-accent')}
               >
-                <List className='h-4 w-4' />
+                <AlignLeft className='h-3.5 w-3.5' />
               </Button>
               <Button
                 variant='ghost'
                 size='icon-sm'
+                title='Compact table'
+                onClick={() => setViewMode('list')}
+                className={cn('h-7 w-7 rounded-none border-x border-border/60', viewMode === 'list' && 'bg-accent')}
+              >
+                <Table2 className='h-3.5 w-3.5' />
+              </Button>
+              <Button
+                variant='ghost'
+                size='icon-sm'
+                title='Card grid'
                 onClick={() => setViewMode('card')}
                 className={cn('h-7 w-7 rounded-l-none', viewMode === 'card' && 'bg-accent')}
               >
-                <LayoutGrid className='h-4 w-4' />
+                <LayoutGrid className='h-3.5 w-3.5' />
               </Button>
             </div>
           )}
@@ -836,11 +824,16 @@ export function MiddlePane() {
           {!isTrashView && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant='ghost' size='icon-sm' className='h-7 w-7' disabled={isLoading}>
+                <Button variant='ghost' size='icon-sm' className='h-7 w-7' title='Add paper' disabled={isLoading}>
                   <Plus className='h-4 w-4' />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align='end'>
+                <DropdownMenuItem onClick={() => setShowAddIdentifier(true)}>
+                  <Link2 className='h-4 w-4 mr-2' />
+                  Add by DOI, arXiv, or ISBN...
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleImportFiles}>
                   <File className='h-4 w-4 mr-2' />
                   Import PDFs...
@@ -881,17 +874,35 @@ export function MiddlePane() {
                 <p className='text-sm font-medium'>No results found</p>
                 <p className='text-xs'>No entries match "{searchQuery}"</p>
               </>
+            ) : activeFilter === 'inbox' ? (
+              <>
+                <sidebarIcons.inbox className='h-7 w-7 mx-auto mb-2 opacity-40' />
+                <p className='text-sm font-medium'>Inbox is clear</p>
+                <p className='text-xs'>New papers appear here until you open or file them.</p>
+              </>
+            ) : activeFilter === 'reading' ? (
+              <>
+                <sidebarIcons.reading className='h-7 w-7 mx-auto mb-2 opacity-40' />
+                <p className='text-sm font-medium'>No papers in Reading</p>
+                <p className='text-xs'>Open a paper or set its status to Reading.</p>
+              </>
+            ) : activeFilter === 'archived' ? (
+              <>
+                <sidebarIcons.archive className='h-7 w-7 mx-auto mb-2 opacity-40' />
+                <p className='text-sm font-medium'>Archive is empty</p>
+                <p className='text-xs'>Archived papers appear here.</p>
+              </>
             ) : activeFilter === 'pdfs' ? (
               <>
-                <sidebarIcons.pdfs className='h-8 w-8 mx-auto mb-2 opacity-50 text-red-500' />
+                <sidebarIcons.pdfs className='h-7 w-7 mx-auto mb-2 opacity-40' />
                 <p className='text-sm font-medium'>No PDFs</p>
-                <p className='text-xs'>Import PDF files to see them here</p>
+                <p className='text-xs'>Import PDF files to see them here.</p>
               </>
             ) : activeFilter === 'notes' ? (
               <>
-                <sidebarIcons.notes className='h-8 w-8 mx-auto mb-2 opacity-50 text-amber-500' />
-                <p className='text-sm font-medium'>No notes</p>
-                <p className='text-xs'>Create notes on your entries</p>
+                <sidebarIcons.notebooks className='h-7 w-7 mx-auto mb-2 opacity-40' />
+                <p className='text-sm font-medium'>No notebooks</p>
+                <p className='text-xs'>Create a note on any paper to see it here.</p>
               </>
             ) : activeFilter === 'recent' ? (
               <>
@@ -921,8 +932,8 @@ export function MiddlePane() {
               </>
             ) : entryCounts.total === 0 ? (
               <>
-                <p className='text-sm font-medium'>Your library is empty</p>
-                <p className='text-xs'>Import PDFs or BibLaTeX to start building your collection</p>
+                <p className='font-serif text-lg font-medium text-foreground'>Your Reading Desk is empty</p>
+                <p className='text-xs mt-1'>Drop PDF files anywhere, paste a DOI or arXiv ID, or import a BibLaTeX library.</p>
               </>
             ) : (
               <>
@@ -932,17 +943,21 @@ export function MiddlePane() {
             )}
           </div>
           {!isTrashView && !searchQuery && entryCounts.total === 0 && (
-            <div className='flex gap-2'>
+            <div className='flex flex-wrap items-center justify-center gap-2'>
+              <Button variant='default' size='sm' onClick={() => setShowAddIdentifier(true)}>
+                <Link2 className='h-3.5 w-3.5 mr-1.5' />
+                Add by DOI / arXiv
+              </Button>
               <Button variant='outline' size='sm' onClick={handleImportFiles}>
-                <File className='h-4 w-4 mr-2' />
+                <File className='h-3.5 w-3.5 mr-1.5' />
                 Import PDFs
               </Button>
               <Button variant='outline' size='sm' onClick={handleImportFolder}>
-                <FolderOpen className='h-4 w-4 mr-2' />
+                <FolderOpen className='h-3.5 w-3.5 mr-1.5' />
                 Import Folder
               </Button>
               <Button variant='outline' size='sm' onClick={handleImportBiblatex}>
-                <FileText className='h-4 w-4 mr-2' />
+                <FileText className='h-3.5 w-3.5 mr-1.5' />
                 Import BibLaTeX
               </Button>
             </div>
@@ -986,8 +1001,22 @@ export function MiddlePane() {
             </div>
           )}
 
-          {/* Table or Card view */}
-          {viewMode === 'list' ? (
+          {/* Editorial, Table, or Card view */}
+          {viewMode === 'editorial' ? (
+            <div className='flex-1 overflow-hidden'>
+              <EntryEditorialList
+                entries={sortedEntries}
+                selectedIds={selectedEntryIds}
+                onEntryClick={handleEntryClick}
+                onEntryDoubleClick={handleEntryDoubleClick}
+                onKeyboardSelect={handleKeyboardSelect}
+                isTrashView={isTrashView}
+                onEndReached={!isTrashView && !isDuplicatesView ? loadNextPage : undefined}
+                hasMore={hasMore}
+                isLoadingMore={isLoadingMore}
+              />
+            </div>
+          ) : viewMode === 'list' ? (
             <div className='flex-1 overflow-hidden'>
               <EntryTable
                 entries={sortedEntries}
@@ -1059,6 +1088,12 @@ export function MiddlePane() {
         previewData={importPreviewData}
         onImport={handleConfirmImport}
         isImporting={isImporting}
+      />
+
+      {/* Add Paper by DOI / arXiv / ISBN / URL / BibTeX */}
+      <AddByIdentifierDialog
+        open={showAddIdentifier}
+        onOpenChange={setShowAddIdentifier}
       />
     </div>
   );

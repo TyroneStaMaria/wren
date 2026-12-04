@@ -1,7 +1,7 @@
 import { Command } from "cmdk";
 import {
   RefreshCw, PanelRight, LayoutGrid, LayoutList,
-  Columns, ArrowUpDown, Sparkles, RotateCcw, Trash2,
+  Columns, ArrowUpDown, Compass, RotateCcw, Trash2,
 } from "lucide-react";
 import type { ColumnConfig } from "@/stores/uiStore";
 import type { CommandHandlers, CommandsProps } from "./types";
@@ -124,7 +124,7 @@ export function ViewCommands({
         }}
         className="flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors aria-selected:bg-accent/50 hover:bg-accent/30"
       >
-        <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-primary/10"><Sparkles className="h-4 w-4 text-primary" /></div>
+        <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-primary/10"><Compass className="h-4 w-4 text-primary" /></div>
         <div className="flex-1">
           <span className="block text-sm font-medium">Build Semantic Index</span>
           <span className="text-xs text-muted-foreground">Index all documents for semantic search</span>

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Pencil as EditIcon,
+  Pencil,
   Printer,
   PanelRightClose,
   PanelRight,
+  Highlighter,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,11 +18,9 @@ import { ZoomControls } from "./ZoomControls";
 import { PageNavigation } from "./PageNavigation";
 import { SearchPopover, type SearchOptions } from "./SearchPopover";
 import { EditToolbar } from "./EditToolbar";
+import { SCHOLARLY_HIGHLIGHT_COLORS, type ToolMode } from "./pdfAnnotationUtils";
 
 export type { SearchOptions };
-
-type ToolMode = "highlight" | "area" | "freetext" | "drawing" | "rectangle" | null;
-type ViewerMode = "pan" | "edit";
 
 interface PDFToolbarProps {
   scale: number | string;
@@ -41,12 +40,18 @@ interface PDFToolbarProps {
   onNextPage: () => void;
   toolMode: ToolMode;
   onToolModeChange: (mode: ToolMode) => void;
-  mode: ViewerMode;
-  onModeChange: (mode: ViewerMode) => void;
+  markupOpen?: boolean;
+  onToggleMarkup?: () => void;
+  /** @deprecated Kept optional for EPUBViewer compatibility */
+  mode?: "pan" | "edit";
+  /** @deprecated Kept optional for EPUBViewer compatibility */
+  onModeChange?: (mode: "pan" | "edit") => void;
   drawingColor: string;
   onDrawingColorChange: (color: string) => void;
   shapeColor: string;
   onShapeColorChange: (color: string) => void;
+  annotationCount?: number;
+  onOpenAnnotationsPanel?: () => void;
   leftPanelOpen: boolean;
   onToggleLeftPanel: () => void;
   infoPaneOpen: boolean;
@@ -60,6 +65,8 @@ interface PDFToolbarProps {
   searchCurrentMatch?: number;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  hideMarkup?: boolean;
+  /** @deprecated Alias for hideMarkup, kept for EPUBViewer compatibility */
   hideEditMode?: boolean;
   onPrint?: () => void;
 }
@@ -82,12 +89,14 @@ export function PDFToolbar({
   onNextPage,
   toolMode,
   onToolModeChange,
-  mode,
-  onModeChange,
+  markupOpen = false,
+  onToggleMarkup,
   drawingColor,
   onDrawingColorChange,
   shapeColor,
   onShapeColorChange,
+  annotationCount = 0,
+  onOpenAnnotationsPanel,
   leftPanelOpen,
   onToggleLeftPanel,
   infoPaneOpen,
@@ -101,9 +110,11 @@ export function PDFToolbar({
   searchCurrentMatch = 0,
   isFullscreen = false,
   onToggleFullscreen,
+  hideMarkup = false,
   hideEditMode = false,
   onPrint,
 }: PDFToolbarProps) {
+  const effectiveHideMarkup = hideMarkup || hideEditMode;
   const scalePercent = typeof scale === "number" ? Math.round(scale * 100) : 100;
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [isCompact, setIsCompact] = useState(false);
@@ -113,26 +124,20 @@ export function PDFToolbar({
     if (!toolbar) return;
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        setIsCompact(entry.contentRect.width < 600);
+        setIsCompact(entry.contentRect.width < 620);
       }
     });
     observer.observe(toolbar);
     return () => observer.disconnect();
   }, []);
 
-  const handleEditModeToggle = useCallback(() => {
-    if (mode === "edit") {
-      onToolModeChange(null);
-      onModeChange("pan");
-      return;
-    }
-    onModeChange("edit");
-  }, [mode, onModeChange, onToolModeChange]);
-
   return (
     <TooltipProvider delayDuration={300}>
-      <div ref={toolbarRef} className="flex flex-col border-b bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/60">
-        <div className="flex items-center justify-between px-3 py-1.5 overflow-hidden min-w-0">
+      <div
+        ref={toolbarRef}
+        className="flex flex-col border-b bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/70"
+      >
+        <div className="flex h-8 items-center justify-between gap-2 px-2.5 overflow-hidden min-w-0">
           <ZoomControls
             scalePercent={scalePercent}
             isCompact={isCompact}
@@ -157,6 +162,52 @@ export function PDFToolbar({
           />
 
           <div className="flex items-center gap-0.5 min-w-0">
+            {!isCompact && (
+              <div
+                className="mr-1 flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5"
+                role="group"
+                aria-label="Highlight color"
+              >
+                {SCHOLARLY_HIGHLIGHT_COLORS.map((swatch) => (
+                  <Tooltip key={swatch.value}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        className={cn(
+                          "h-3.5 w-3.5 rounded-full border transition-transform hover:scale-110",
+                          highlightColor === swatch.value
+                            ? "border-foreground ring-1 ring-foreground/30"
+                            : "border-black/15",
+                        )}
+                        style={{ backgroundColor: swatch.value }}
+                        onClick={() => onColorChange(swatch.value)}
+                        aria-label={`Set highlight color to ${swatch.name}`}
+                      />
+                    </TooltipTrigger>
+                    <TooltipContent>{swatch.name}</TooltipContent>
+                  </Tooltip>
+                ))}
+              </div>
+            )}
+
+            {onOpenAnnotationsPanel && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 gap-1 px-1.5 font-mono text-[11px] tabular-nums text-muted-foreground hover:text-foreground"
+                    onClick={onOpenAnnotationsPanel}
+                    aria-label={`Show annotations (${annotationCount})`}
+                  >
+                    <Highlighter className="h-3.5 w-3.5" />
+                    <span>{annotationCount}</span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Show highlights and notes</TooltipContent>
+              </Tooltip>
+            )}
+
             <SearchPopover
               onSearch={onSearch}
               onSearchNext={onSearchNext}
@@ -170,53 +221,59 @@ export function PDFToolbar({
             {!isCompact && onPrint && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onPrint}>
-                    <Printer className="h-4 w-4" />
+                  <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onPrint}>
+                    <Printer className="h-3.5 w-3.5" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>Print ({"\u2318"}P)</TooltipContent>
               </Tooltip>
             )}
 
-            {!hideEditMode && (
+            {!effectiveHideMarkup && onToggleMarkup && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className={cn("h-7 w-7", mode === "edit" && "bg-accent text-accent-foreground")}
-                    onClick={handleEditModeToggle}
+                    size="sm"
+                    className={cn(
+                      "h-6 gap-1 px-1.5 text-xs font-normal",
+                      markupOpen && "bg-accent text-accent-foreground",
+                    )}
+                    onClick={onToggleMarkup}
                   >
-                    <EditIcon className="h-4 w-4" />
+                    <Pencil className="h-3.5 w-3.5" />
+                    {!isCompact && <span>Markup</span>}
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>{mode === "edit" ? "Exit edit mode" : "Edit"}</TooltipContent>
+                <TooltipContent>
+                  {markupOpen ? "Hide markup tools" : "Show markup tools"}
+                </TooltipContent>
               </Tooltip>
             )}
 
-            <div className="w-px h-4 bg-border mx-1" />
+            <div className="mx-1 h-3.5 w-px bg-border" />
 
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onToggleInfoPane}>
+                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={onToggleInfoPane} aria-label={infoPaneOpen ? "Hide workbench" : "Show workbench"}>
                   {infoPaneOpen ? (
-                    <PanelRightClose className={cn("h-4 w-4", isStackedLayout && "rotate-90")} />
+                    <PanelRightClose className={cn("h-3.5 w-3.5", isStackedLayout && "rotate-90")} />
                   ) : (
-                    <PanelRight className={cn("h-4 w-4", isStackedLayout && "rotate-90")} />
+                    <PanelRight className={cn("h-3.5 w-3.5", isStackedLayout && "rotate-90")} />
                   )}
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>{infoPaneOpen ? "Hide info panel" : "Show info panel"}</TooltipContent>
+              <TooltipContent>
+                {infoPaneOpen ? "Hide workbench" : "Show workbench"}
+              </TooltipContent>
             </Tooltip>
           </div>
         </div>
 
-        {!hideEditMode && mode === "edit" && (
+        {!effectiveHideMarkup && markupOpen && (
           <EditToolbar
             toolMode={toolMode}
             onToolModeChange={onToolModeChange}
-            highlightColor={highlightColor}
-            onColorChange={onColorChange}
             areaHighlightColor={areaHighlightColor}
             onAreaColorChange={onAreaColorChange}
             drawingColor={drawingColor}

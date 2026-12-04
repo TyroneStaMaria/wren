@@ -21,7 +21,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
-  Sparkles,
   Loader2,
   RefreshCw,
   Trash2,
@@ -446,7 +445,7 @@ export function ExtractedContentViewer({
                 onClick={() => setViewModeByUser("structured")}
                 title="Switch to AI-structured view"
               >
-                <Sparkles className="h-3 w-3" />
+                <Layers className="h-3 w-3" />
                 Structured
               </Button>
             )}
@@ -459,7 +458,7 @@ export function ExtractedContentViewer({
                 disabled={!hasApiKey || enqueueing}
                 title="Resume parsing from checkpoint"
               >
-                {enqueueing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                {enqueueing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Layers className="h-3 w-3" />}
                 Resume Parsing
               </Button>
             )}
@@ -472,7 +471,7 @@ export function ExtractedContentViewer({
                 disabled={!hasApiKey || enqueueing}
                 title={hasApiKey ? "Parse with AI into structured sections" : "Configure an LLM API key in Settings first"}
               >
-                {enqueueing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                {enqueueing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Layers className="h-3 w-3" />}
                 Parse with AI
               </Button>
             )}

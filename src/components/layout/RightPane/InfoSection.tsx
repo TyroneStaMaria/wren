@@ -32,6 +32,8 @@ export function InfoSection({
         )}
       >
         <button
+          type="button"
+          aria-expanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
           className="flex items-center flex-1 min-w-0"
         >
@@ -51,7 +53,11 @@ export function InfoSection({
             variant="ghost"
             size="icon"
             className="h-5 w-5 shrink-0"
-            onClick={onAdd}
+            aria-label={`Add to ${title.toLowerCase()}`}
+            onClick={() => {
+              setIsOpen(true);
+              onAdd();
+            }}
           >
             <Plus className="h-3 w-3" />
           </Button>

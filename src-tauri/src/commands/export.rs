@@ -311,7 +311,9 @@ pub async fn build_csl_json_for_entry(
         editor: if editors.is_empty() { None } else { Some(editors) },
         translator: if translators.is_empty() { None } else { Some(translators) },
         issued,
-        container_title: fields.get("publicationTitle").or(fields.get("journalAbbreviation")).cloned(),
+        container_title: ["publicationTitle", "bookTitle", "proceedingsTitle", "conferenceName", "websiteTitle", "journalAbbreviation"]
+            .into_iter()
+            .find_map(|field| fields.get(field).cloned()),
         publisher: fields.get("publisher").cloned(),
         publisher_place: fields.get("place").cloned(),
         volume: fields.get("volume").cloned(),
@@ -336,7 +338,7 @@ pub async fn build_bibtex_for_entry(
 ) -> Result<Option<String>, String> {
     let entry_row = sqlx::query(
         r#"
-        SELECT e.id, e.key, it.name as item_type, e.title, e.date, e.url,
+        SELECT e.id, COALESCE(e.citekey, e.key) AS key, it.name as item_type, e.title, e.date, e.url,
                e.access_date, e.date_added, e.date_modified
         FROM entries e
         JOIN item_types it ON e.item_type_id = it.id
@@ -407,6 +409,10 @@ pub async fn build_bibtex_for_entry(
     if !editors.is_empty() { bib_entry.set_as("editor", &editors); }
     if let Some(d) = &date { bib_entry.set("date", string_to_chunks(d)); }
     if let Some(journal) = fields.get("publicationTitle") { bib_entry.set("journaltitle", string_to_chunks(journal)); }
+    if let Some(v) = fields.get("bookTitle").or(fields.get("proceedingsTitle")).or(fields.get("conferenceName")) { bib_entry.set("booktitle", string_to_chunks(v)); }
+    if let Some(v) = fields.get("edition") { bib_entry.set("edition", string_to_chunks(v)); }
+    if let Some(v) = fields.get("archiveLocation").or(fields.get("archiveID")) { bib_entry.set("eprint", string_to_chunks(v)); }
+    if let Some(v) = fields.get("archive") { bib_entry.set("archiveprefix", string_to_chunks(v)); }
     if let Some(v) = fields.get("volume") { bib_entry.set("volume", string_to_chunks(v)); }
     if let Some(v) = fields.get("issue") { bib_entry.set("number", string_to_chunks(v)); }
     if let Some(v) = fields.get("pages") { bib_entry.set("pages", string_to_chunks(v)); }
@@ -682,7 +688,7 @@ pub async fn export_to_biblatex_with_files(
         let entry_row = sqlx::query(
             r#"
             SELECT
-                e.id, e.key, it.name as item_type, e.title, e.date, e.url,
+                e.id, e.key, e.citekey, it.name as item_type, e.title, e.date, e.url,
                 e.access_date, e.date_added, e.date_modified
             FROM entries e
             JOIN item_types it ON e.item_type_id = it.id
@@ -770,7 +776,7 @@ pub async fn export_to_biblatex_with_files(
 
         // Create biblatex Entry
         let entry_type = item_type_to_biblatex_entry_type(&item_type);
-        let mut bib_entry = Entry::new(key.clone(), entry_type);
+        let mut bib_entry = Entry::new(entry_row.get::<Option<String>, _>("citekey").unwrap_or_else(|| key.clone()), entry_type);
 
         // Set title
         bib_entry.set("title", string_to_chunks(&title));

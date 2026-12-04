@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Command } from "cmdk";
+import { Link2, Loader2 } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useUIStore } from "@/stores/uiStore";
 import { useTabStore } from "@/stores/tabStore";
@@ -9,9 +10,12 @@ import { useSchemaStore } from "@/stores/schemaStore";
 import { ExportOptionsDialog } from "@/components/dialogs/ExportOptionsDialog";
 import { ImportPreviewDialog } from "@/components/dialogs/ImportPreviewDialog";
 import { BackupImportModeDialog } from "@/components/dialogs/BackupImportModeDialog";
+import { AddByIdentifierDialog } from "@/components/dialogs/AddByIdentifierDialog";
+import { detectIdentifier } from "@/lib/identifiers";
 import { toast } from "@/stores/toastStore";
 import {
   importBiblatexWithFiles,
+  importByIdentifier,
   exportToBiblatexWithFiles,
   exportAllToBiblatexWithFiles,
   getEntries,
@@ -72,6 +76,46 @@ export function CommandPalette({ openMode }: { openMode?: "full" | "advanced" | 
   const [pendingArchiveImportPath, setPendingArchiveImportPath] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [isLoadingMoreResults, setIsLoadingMoreResults] = useState(false);
+  const [showAddIdentifier, setShowAddIdentifier] = useState(false);
+  const [isImportingIdentifier, setIsImportingIdentifier] = useState(false);
+
+  const detectedIdentifier = useMemo(
+    () => detectIdentifier(searchState.search),
+    [searchState.search],
+  );
+
+  const handleQuickImportIdentifier = useCallback(async () => {
+    const raw = searchState.search.trim();
+    if (!raw || isImportingIdentifier) return;
+    setIsImportingIdentifier(true);
+    try {
+      const result = await importByIdentifier(raw, activeCollectionId ?? undefined);
+      if (result.alreadySaved) {
+        toast.info(`Already in library: "${result.title}"`);
+      } else if (result.imported > 1) {
+        toast.success(`Imported ${result.imported} papers`);
+      } else {
+        toast.success(
+          result.pdfAttached
+            ? `Added "${result.title}" with PDF`
+            : `Added "${result.title}"`,
+        );
+      }
+      if (result.warning) {
+        toast.warning(result.warning);
+      }
+      useLibraryStore.getState().invalidateAttachments();
+      await refreshLibrary();
+      useLibraryStore.getState().selectEntry(result.entryId || result.id);
+      searchState.setSearch("");
+      setCommandPaletteOpen(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(msg || "Failed to import identifier");
+    } finally {
+      setIsImportingIdentifier(false);
+    }
+  }, [searchState, detectedIdentifier, activeCollectionId, isImportingIdentifier, refreshLibrary, setCommandPaletteOpen]);
 
   const activeTab = useMemo(() => tabs.find(t => t.id === activeTabId), [tabs, activeTabId]);
   const tabTypeLabels = useTabTypeLabels(tabs);
@@ -219,7 +263,14 @@ export function CommandPalette({ openMode }: { openMode?: "full" | "advanced" | 
   };
 
   if (!commandPaletteOpen) {
-    return (<><ExportOptionsDialog {...exportDialogProps} /><ImportPreviewDialog {...importDialogProps} /><BackupImportModeDialog {...backupModeDialogProps} /></>);
+    return (
+      <>
+        <ExportOptionsDialog {...exportDialogProps} />
+        <ImportPreviewDialog {...importDialogProps} />
+        <BackupImportModeDialog {...backupModeDialogProps} />
+        <AddByIdentifierDialog open={showAddIdentifier} onOpenChange={setShowAddIdentifier} />
+      </>
+    );
   }
 
   if (subMenu) {
@@ -245,8 +296,63 @@ export function CommandPalette({ openMode }: { openMode?: "full" | "advanced" | 
         >
           <SearchInput state={searchState} />
           <Command.List ref={resultsContainerRef} onScroll={handleResultsScroll} className="max-h-[400px] overflow-y-auto p-2 scrollbar-hidden">
+            {detectedIdentifier && (
+              <Command.Group>
+                <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground/70 uppercase tracking-wider">
+                  Add to Library
+                </div>
+                <Command.Item
+                  value={`add paper identifier ${searchState.search}`}
+                  onSelect={handleQuickImportIdentifier}
+                  disabled={isImportingIdentifier}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors aria-selected:bg-accent/50 hover:bg-accent/30"
+                >
+                  <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-primary/10 shrink-0">
+                    {isImportingIdentifier ? (
+                      <Loader2 className="h-4 w-4 text-primary animate-spin" />
+                    ) : (
+                      <Link2 className="h-4 w-4 text-primary" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className="block text-sm font-medium truncate">
+                      {isImportingIdentifier
+                        ? `Importing ${detectedIdentifier.label}…`
+                        : `Add ${detectedIdentifier.label}: ${detectedIdentifier.value}`}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      Fetch metadata and add paper to Inbox
+                    </span>
+                  </div>
+                </Command.Item>
+              </Command.Group>
+            )}
             <SearchResults state={searchState} isLoadingMoreResults={isLoadingMoreResults} onSelect={handlers.handleSelect} onOpenTab={openTab} />
-            {!hasSearchResults(searchState) && <CommandGroups props={commandsProps} />}
+            {!hasSearchResults(searchState) && (
+              <>
+                {!detectedIdentifier && (
+                  <Command.Group>
+                    <Command.Item
+                      value="add paper by doi arxiv isbn url bibtex identifier import"
+                      onSelect={() => {
+                        setCommandPaletteOpen(false);
+                        setShowAddIdentifier(true);
+                      }}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors aria-selected:bg-accent/50 hover:bg-accent/30"
+                    >
+                      <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-primary/10 shrink-0">
+                        <Link2 className="h-4 w-4 text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <span className="block text-sm font-medium">Add Paper by DOI, arXiv, or ISBN…</span>
+                        <span className="block text-xs text-muted-foreground">Import paper metadata and open-access PDF</span>
+                      </div>
+                    </Command.Item>
+                  </Command.Group>
+                )}
+                <CommandGroups props={commandsProps} />
+              </>
+            )}
           </Command.List>
           <div className="flex items-center justify-between px-4 py-2 border-t border-border/50 bg-muted/30 text-xs text-muted-foreground">
             <div className="flex items-center gap-4">
@@ -260,6 +366,7 @@ export function CommandPalette({ openMode }: { openMode?: "full" | "advanced" | 
       <ExportOptionsDialog {...exportDialogProps} />
       <ImportPreviewDialog {...importDialogProps} />
       <BackupImportModeDialog {...backupModeDialogProps} />
+      <AddByIdentifierDialog open={showAddIdentifier} onOpenChange={setShowAddIdentifier} />
     </div>
   );
 }

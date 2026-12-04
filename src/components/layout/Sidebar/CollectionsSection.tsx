@@ -47,7 +47,7 @@ export function CollectionsSection({ collectionsOpen, onCollectionsOpenChange }:
   return (
     <>
       <CollapsibleSection
-        title={collections.length > 0 ? `Collections (${collections.length})` : 'Collections'}
+        title={collections.length > 0 ? `Research Projects (${collections.length})` : 'Research Projects'}
         isOpen={collectionsOpen}
         onOpenChange={onCollectionsOpenChange}
         onAdd={() => actions.setNewCollectionDialogOpen(true)}
@@ -55,13 +55,13 @@ export function CollectionsSection({ collectionsOpen, onCollectionsOpenChange }:
           <Button
             variant='ghost'
             size='icon-xs'
-            aria-label='Manage collections'
+            aria-label='Manage projects'
             onClick={(e) => {
               e.stopPropagation();
               setCollectionManagementDialogOpen(true);
             }}
             className='h-5 w-5 opacity-50 hover:opacity-100'
-            title='Manage collections'
+            title='Manage projects'
           >
             <Settings2 className='h-3 w-3' />
           </Button>
@@ -69,8 +69,8 @@ export function CollectionsSection({ collectionsOpen, onCollectionsOpenChange }:
         contextMenuContent={<CollectionSectionHeaderMenu />}
       >
         {collections.length === 0 ? (
-          <p className='text-xs text-muted-foreground px-2 py-2'>
-            Right-click to create a collection
+          <p className='text-xs text-muted-foreground px-2 py-1.5'>
+            No projects yet
           </p>
         ) : (
           collections.map((collection) => (

@@ -321,6 +321,12 @@ fn get_entry_json_modified(entry: &EntryJson) -> String {
     if entry.date.t > latest {
         latest = entry.date.t.clone();
     }
+    if let Some(key) = &entry.citekey && key.t > latest {
+        latest = key.t.clone();
+    }
+    if let Some(status) = &entry.reading_status && status.t > latest {
+        latest = status.t.clone();
+    }
     for field in entry.fields.values() {
         if field.t > latest {
             latest = field.t.clone();

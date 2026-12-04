@@ -122,6 +122,8 @@ impl Creator {
 /// A library entry (paper, book, etc.) with dynamic fields
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Entry {
+    #[serde(flatten)]
+    pub reading: ReadingMetadata,
     pub id: i64,
     pub key: String,
     #[serde(rename = "itemType")]
@@ -142,6 +144,8 @@ pub struct Entry {
     pub date_modified: String,
     pub tags: Vec<Tag>,
     pub collections: Vec<i64>,
+    #[serde(rename = "attachmentCount")]
+    pub attachment_count: usize,
     pub attachments: Vec<Attachment>,
     #[serde(rename = "ragIndexed")]
     pub rag_indexed: bool,
@@ -182,9 +186,37 @@ impl Entry {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "TEXT", rename_all = "lowercase")]
+pub enum ReadingStatus {
+    #[default]
+    Inbox,
+    Reading,
+    Read,
+    Archived,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingMetadata {
+    pub reading_status: ReadingStatus,
+    pub last_read_page: Option<i64>,
+    pub total_pages: Option<i64>,
+    pub last_opened_at: Option<String>,
+    pub citekey: Option<String>,
+}
+
 /// Summary info for an entry (used in list views)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EntrySummary {
+    pub venue: Option<String>,
+    #[serde(rename = "highlightCount")]
+    pub highlight_count: i64,
+    #[serde(rename = "noteCount")]
+    pub note_count: i64,
+    #[serde(flatten)]
+    pub reading: ReadingMetadata,
     pub id: i64,
     pub key: String,
     #[serde(rename = "itemType")]
@@ -316,6 +348,12 @@ pub struct CreateEntryInput {
 /// Input for updating an entry
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateEntryInput {
+    pub citekey: Option<String>,
+    #[serde(rename = "readingStatus")]
+    pub reading_status: Option<ReadingStatus>,
+    /// Change only the supplied fields. A null value removes a field.
+    #[serde(rename = "fieldPatch")]
+    pub field_patch: Option<HashMap<String, Option<String>>>,
     #[serde(rename = "itemType")]
     pub item_type: Option<String>,
     pub title: Option<String>,

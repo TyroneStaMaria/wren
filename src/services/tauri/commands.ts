@@ -64,6 +64,17 @@ export interface AttachmentType {
   icon?: string;
 }
 
+export type ReadingStatus = "inbox" | "reading" | "read" | "archived";
+
+export type CitationFormat =
+  | "latex"
+  | "pandoc"
+  | "bibtex"
+  | "apa"
+  | "chicago"
+  | "ieee"
+  | "nature";
+
 export interface Entry {
   id: number;
   key: string;
@@ -86,6 +97,11 @@ export interface Entry {
   attachmentCount: number;
   ragIndexed?: boolean;
   ragIndexedAt?: string | null;
+  readingStatus?: "inbox" | "reading" | "read" | "archived";
+  lastReadPage?: number | null;
+  totalPages?: number | null;
+  lastOpenedAt?: string | null;
+  citekey?: string | null;
 }
 
 export interface EntrySummary {
@@ -96,6 +112,9 @@ export interface EntrySummary {
   title: string;
   creatorsDisplay: string;
   year?: string;
+  venue?: string | null;
+  highlightCount?: number;
+  noteCount?: number;
   dateAdded: string;
   dateModified?: string;
   tags: Tag[];
@@ -108,6 +127,11 @@ export interface EntrySummary {
   hasStructuredContent: boolean;
   ragIndexed?: boolean;
   ragIndexedAt?: string | null;
+  readingStatus?: "inbox" | "reading" | "read" | "archived";
+  lastReadPage?: number | null;
+  totalPages?: number | null;
+  lastOpenedAt?: string | null;
+  citekey?: string | null;
 }
 
 export interface Attachment {
@@ -153,6 +177,9 @@ export interface UpdateEntryInput {
   url?: string;
   creators?: CreatorInput[];
   fields?: Record<string, string>;
+  fieldPatch?: Record<string, string | null>;
+  readingStatus?: ReadingStatus;
+  citekey?: string;
 }
 
 export interface CreateAttachmentInput {
@@ -247,6 +274,10 @@ export async function getEntriesPaged(params?: {
 }
 
 export type EntryCounts = {
+  inbox: number;
+  reading: number;
+  read: number;
+  archived: number;
   total: number;
   pdf: number;
   note: number;
@@ -378,6 +409,36 @@ export async function addFileAttachment(entryId: number, filePath: string): Prom
   return invoke('add_file_attachment', { entryId, filePath });
 }
 
+/**
+ * Get the primary Markdown reading note for an entry, or create one if absent.
+ */
+export async function getOrCreateReadingNote(entryId: number): Promise<Attachment> {
+  return invoke('get_or_create_reading_note', { entryId });
+}
+
+export interface ReadingMetadata {
+  readingStatus: "inbox" | "reading" | "read" | "archived";
+  lastReadPage: number | null;
+  totalPages: number | null;
+  lastOpenedAt: string | null;
+  citekey: string | null;
+}
+
+/**
+ * Persist the last read page and total pages for an entry, and promote inbox -> reading.
+ */
+export async function recordReadingPosition(
+  entryId: number,
+  page?: number,
+  totalPages?: number,
+): Promise<ReadingMetadata> {
+  return invoke('record_reading_position', {
+    entryId,
+    page: page ?? null,
+    totalPages: totalPages ?? null,
+  });
+}
+
 // =====================================================
 // Collection Commands
 // =====================================================
@@ -499,12 +560,41 @@ export async function importPdf(filePath: string): Promise<ImportResult> {
   return invoke('import_pdf', { filePath });
 }
 
-export async function importPdfs(filePaths: string[]): Promise<ImportResult[]> {
-  return invoke('import_pdfs', { filePaths });
+export async function importPdfs(
+  filePaths: string[],
+  collectionId?: number | null,
+): Promise<ImportResult[]> {
+  return invoke('import_pdfs', { filePaths, collectionId: collectionId ?? null });
 }
 
 export async function importFolder(folderPath: string): Promise<ImportResult[]> {
   return invoke('import_folder', { folderPath });
+}
+
+export interface IdentifierImportResult extends Entry {
+  entryId: number;
+  attachmentId?: number | null;
+  alreadySaved: boolean;
+  pdfAttached: boolean;
+  imported: number;
+  warning?: string | null;
+}
+
+export async function importByIdentifier(
+  identifier: string,
+  collectionId?: number | null,
+): Promise<IdentifierImportResult> {
+  return invoke('import_by_identifier', {
+    identifier,
+    collectionId: collectionId ?? null,
+  });
+}
+
+export async function formatCitation(
+  entryId: number,
+  format: CitationFormat,
+): Promise<string> {
+  return invoke('format_citation', { entryId, format });
 }
 
 export interface BibtexImportResult {
@@ -1058,6 +1148,19 @@ export async function getMarkdownContent(attachmentId: number): Promise<string |
   return invoke('get_markdown_content', { attachmentId });
 }
 
+export interface PaperCompanionTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export async function askPaperCompanion(
+  entryId: number,
+  attachmentId: number | undefined,
+  turns: PaperCompanionTurn[],
+): Promise<string> {
+  return invoke("ask_paper_companion", { entryId, attachmentId, turns });
+}
+
 export async function saveMarkdownContent(attachmentId: number, content: string): Promise<void> {
   return invoke('save_markdown_content', { attachmentId, content });
 }
@@ -1192,6 +1295,7 @@ export interface BacklinkInfo {
   sourceEntryTitle: string;
   sourceEntryKey: string;
   noteAttachmentId?: number;
+  noteTitle?: string | null;
   context?: string;
   dateAdded: string;
 }

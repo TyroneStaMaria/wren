@@ -12,7 +12,6 @@ import { toast } from "@/stores/toastStore";
 import { RichMarkdownEditor } from "@/components/editor/RichMarkdownEditor";
 import { Button } from "@/components/ui/button";
 import {
-  Sparkles,
   Loader2,
   RefreshCw,
   Trash2,
@@ -209,7 +208,7 @@ export function ParsedContentPanel({
 
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center space-y-4 max-w-sm px-4">
-            <Sparkles className="h-12 w-12 mx-auto text-muted-foreground/40" />
+            <Layers className="h-12 w-12 mx-auto text-muted-foreground/40" />
             <div className="space-y-1">
               <p className="text-sm font-medium">
                 {status === "failed" ? "Parsing failed" : "No structured content yet"}
@@ -241,7 +240,7 @@ export function ParsedContentPanel({
               {enqueueing ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Sparkles className="h-4 w-4" />
+                <Layers className="h-4 w-4" />
               )}
               {status === "failed" ? "Retry Parse" : "Parse with AI"}
             </Button>
@@ -277,7 +276,7 @@ export function ParsedContentPanel({
 
           <div className="flex-1 flex items-center justify-center">
             <div className="text-center space-y-4 max-w-sm px-4">
-              <Sparkles className="h-12 w-12 mx-auto text-muted-foreground/40" />
+              <Layers className="h-12 w-12 mx-auto text-muted-foreground/40" />
               <div className="space-y-1">
                 <p className="text-sm font-medium">Parsing paused</p>
                 <p className="text-xs text-muted-foreground">
@@ -292,7 +291,7 @@ export function ParsedContentPanel({
                 {enqueueing ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Sparkles className="h-4 w-4" />
+                  <Layers className="h-4 w-4" />
                 )}
                 Resume Parsing
               </Button>

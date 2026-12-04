@@ -109,7 +109,7 @@ export const useSettingsStore = create<SettingsState>()(
       ragAutoIndex: true,
       rerankerModel: "",
       showCodeLineNumbers: false,
-      showWelcomeOnStartup: true,
+      showWelcomeOnStartup: false,
 
       setTheme: (theme) => set({ theme }),
       setCodeTheme: (codeTheme) => set({ codeTheme }),

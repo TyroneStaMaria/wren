@@ -19,14 +19,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 const tabIcons: Record<Tab["type"], React.ReactNode> = {
-  library: <tabIconMap.library className="h-4 w-4" />,
-  item: <tabIconMap.item className="h-4 w-4" />,
-  entry: <tabIconMap.entry className="h-4 w-4" />,
-  markdown: <tabIconMap.markdown className="h-4 w-4" />,
-  parsed: <tabIconMap.parsed className="h-4 w-4" />,
-  search: <tabIconMap.search className="h-4 w-4" />,
-  collection: <tabIconMap.collection className="h-4 w-4" />,
-  welcome: <tabIconMap.welcome className="h-4 w-4" />,
+  library: <tabIconMap.library className="h-3.5 w-3.5" />,
+  item: <tabIconMap.item className="h-3.5 w-3.5" />,
+  entry: <tabIconMap.entry className="h-3.5 w-3.5" />,
+  markdown: <tabIconMap.markdown className="h-3.5 w-3.5" />,
+  parsed: <tabIconMap.parsed className="h-3.5 w-3.5" />,
+  search: <tabIconMap.search className="h-3.5 w-3.5" />,
+  collection: <tabIconMap.collection className="h-3.5 w-3.5" />,
+  welcome: <tabIconMap.welcome className="h-3.5 w-3.5" />,
 };
 
 function getTabIcon(tab: Tab): React.ReactNode {
@@ -34,7 +34,7 @@ function getTabIcon(tab: Tab): React.ReactNode {
   const attachmentType = tab.data?.attachmentType as string | undefined;
   if (tab.type === "entry" && attachmentType) {
     const { icon: Icon, className: colorClass } = getAttachmentIcon(attachmentType);
-    return <Icon className={`h-4 w-4 ${colorClass}`} />;
+    return <Icon className={`h-3.5 w-3.5 ${colorClass}`} />;
   }
   return tabIcons[tab.type];
 }
@@ -95,39 +95,35 @@ const TabInner = React.forwardRef<
       ref={ref}
       onClick={onActivate}
       title={tab.title}
+      data-no-drag
       {...props}
       className={cn(
-        "group relative flex items-center gap-2 h-8 px-3 rounded-md cursor-pointer transition-all duration-200",
+        "group relative flex items-center gap-1.5 h-[26px] px-2.5 rounded-md cursor-pointer transition-colors duration-150 select-none",
         "shrink min-w-0",
-        isPinned ? "max-w-[160px]" : "max-w-[200px]",
-        // Library tab: subtle indigo theme
-        isLibrary && !isActive && "bg-indigo-50/50 dark:bg-indigo-950/20 text-indigo-900/70 dark:text-indigo-100/70 border border-indigo-200/30 dark:border-indigo-800/20",
-        isLibrary && isActive && "bg-indigo-100/60 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-100 shadow-xs border border-indigo-200/50 dark:border-indigo-700/30",
-        // Regular/pinned tab styling
-        !isLibrary && isActive && "bg-accent text-foreground",
-        !isLibrary && !isActive && "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+        isPinned ? "max-w-[148px]" : "max-w-[188px]",
+        isActive
+          ? "bg-background text-foreground border border-border/80 shadow-[0_1px_1px_rgba(0,0,0,0.04)]"
+          : "text-muted-foreground border border-transparent hover:text-foreground hover:bg-accent/50",
         className
       )}
     >
       {/* Pin indicator for pinned tabs */}
       {isPinned && !isLibrary && (
-        <Pin className="h-2.5 w-2.5 shrink-0 text-muted-foreground/60 -mr-1" />
+        <Pin className="h-2.5 w-2.5 shrink-0 text-muted-foreground/60 -mr-0.5" />
       )}
 
       {/* Icon */}
       <span
         className={cn(
           "shrink-0",
-          isLibrary && isActive ? "text-indigo-600 dark:text-indigo-400" : "",
-          !isLibrary && isActive ? "text-primary" : "",
-          !isActive ? "text-muted-foreground" : ""
+          isActive ? "text-primary" : "text-muted-foreground"
         )}
       >
         {getTabIcon(tab)}
       </span>
 
       {/* Title */}
-      <span className="text-sm truncate min-w-0">{tab.title}</span>
+      <span className="text-xs font-medium truncate min-w-0">{tab.title}</span>
 
       {/* Close button - not shown for library tab or pinned tabs */}
       {!isLibrary && !isPinned && onClose && (
@@ -136,22 +132,15 @@ const TabInner = React.forwardRef<
             e.stopPropagation();
             onClose();
           }}
+          aria-label={`Close ${tab.title}`}
           className={cn(
-            "shrink-0 p-0.5 rounded hover:bg-muted transition-opacity ml-1",
+            "shrink-0 p-0.5 rounded hover:bg-muted transition-opacity ml-0.5",
             "opacity-0 group-hover:opacity-100",
             isActive && "opacity-60 hover:opacity-100"
           )}
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-3 w-3" />
         </button>
-      )}
-
-      {/* Active indicator line */}
-      {isActive && (
-        <div className={cn(
-          "absolute bottom-0 left-2 right-2 h-0.5 rounded-full",
-          isLibrary ? "bg-indigo-500 dark:bg-indigo-400" : "bg-primary"
-        )} />
       )}
     </div>
   );
@@ -240,7 +229,7 @@ export function TabBar({ pane = "left" }: { pane?: "left" | "right" }) {
       <div
         ref={setDropRef}
         className={cn(
-          "h-10 flex items-center px-4 text-sm text-muted-foreground",
+          "h-9 flex items-center px-3 text-xs text-muted-foreground",
           isDraggingFromOtherPane && isOver && "bg-primary/10 ring-1 ring-inset ring-primary/30"
         )}
       >
@@ -253,7 +242,7 @@ export function TabBar({ pane = "left" }: { pane?: "left" | "right" }) {
     <div
       ref={setDropRef}
       className={cn(
-        "flex items-center h-10 px-2 gap-1 overflow-hidden",
+        "flex items-center h-9 px-1 gap-1 overflow-hidden flex-1 min-w-0",
         isDraggingFromOtherPane && isOver && "bg-primary/10 ring-1 ring-inset ring-primary/30"
       )}
     >

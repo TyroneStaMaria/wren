@@ -10,12 +10,18 @@ import {
   PdfLoader,
   PdfHighlighter,
   type PdfHighlighterUtils,
+  type PdfSelection,
 } from "@/components/pdf/pdfjs";
 
 import { PDFToolbar } from "./PDFToolbar";
 import { HighlightRenderer } from "./HighlightRenderer";
 import { PDFLeftPanel } from "./PDFLeftPanel";
+import {
+  SelectionActionPill,
+  type PdfPassageActionPayload,
+} from "./SelectionActionPill";
 import { useUIStore } from "@/stores/uiStore";
+import { toast } from "@/stores/toastStore";
 import { usePDFAnnotations, type ToolMode } from "./usePDFAnnotations";
 import { usePDFNavigation } from "./usePDFNavigation";
 import { usePDFTextSelection } from "./usePDFTextSelection";
@@ -24,6 +30,12 @@ GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/build/pdf.worker.min.mjs",
   import.meta.url
 ).toString();
+
+export interface PdfAnchorRequest {
+  page?: number;
+  annotationKey?: string;
+  requestId: number;
+}
 
 interface PDFViewerProps {
   filePath: string;
@@ -34,15 +46,31 @@ interface PDFViewerProps {
   onToggleInfoPane?: () => void;
   initialPage?: number;
   pageRequestId?: number;
+  anchorRequest?: PdfAnchorRequest | null;
   onViewStateChange?: (state: { page: number; scale: number }) => void;
+  onProgressChange?: (page: number, totalPages: number) => void;
+  onQuoteToNote?: (payload: PdfPassageActionPayload) => void;
+  onAskCompanion?: (payload: PdfPassageActionPayload) => void;
 }
 
-type ViewerMode = "pan" | "edit";
-
-export function PDFViewer({ filePath, attachmentId, entryKey, attachmentKey, infoPaneOpen: infoPaneOpenProp, onToggleInfoPane, initialPage, pageRequestId, onViewStateChange }: PDFViewerProps) {
+export function PDFViewer({
+  filePath,
+  attachmentId,
+  entryKey,
+  attachmentKey,
+  infoPaneOpen: infoPaneOpenProp,
+  onToggleInfoPane,
+  initialPage,
+  pageRequestId,
+  anchorRequest,
+  onViewStateChange,
+  onProgressChange,
+  onQuoteToNote,
+  onAskCompanion,
+}: PDFViewerProps) {
   const [pdfUrl, setPdfUrl] = useState<string>("");
   const [toolMode, setToolMode] = useState<ToolMode>(null);
-  const [mode, setMode] = useState<ViewerMode>("pan");
+  const [markupOpen, setMarkupOpen] = useState(false);
   const [leftPanelTab, setLeftPanelTab] = useState<"thumbnails" | "outline" | "annotations">("thumbnails");
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -53,45 +81,101 @@ export function PDFViewer({ filePath, attachmentId, entryKey, attachmentKey, inf
   const toggleInfoPane = onToggleInfoPane ?? (() => {});
 
   const [pdfLeftPanelOpen, setPdfLeftPanelOpen] = useState(false);
-  const togglePdfLeftPanel = useCallback(() => setPdfLeftPanelOpen(prev => !prev), []);
+  const togglePdfLeftPanel = useCallback(() => setPdfLeftPanelOpen((prev) => !prev), []);
 
-  const handleModeChange = useCallback((nextMode: ViewerMode) => {
-    setMode(nextMode);
-    const selection = window.getSelection();
-    if (selection) selection.removeAllRanges();
-    if (nextMode !== "edit") setToolMode(null);
+  const handleOpenAnnotationsPanel = useCallback(() => {
+    setLeftPanelTab("annotations");
+    setPdfLeftPanelOpen((prev) => (prev && leftPanelTab === "annotations" ? false : true));
+  }, [leftPanelTab]);
+
+  const handleToggleMarkup = useCallback(() => {
+    setMarkupOpen((prev) => {
+      if (prev) {
+        setToolMode(null);
+      }
+      return !prev;
+    });
   }, []);
 
   const handleToolModeChange = useCallback((nextTool: ToolMode) => {
-    if (nextTool) setMode("edit");
+    if (nextTool) setMarkupOpen(true);
     setToolMode(nextTool);
   }, []);
 
   const annotations = usePDFAnnotations({ attachmentId, toolMode });
   const navigation = usePDFNavigation({
-    filePath, initialPage, pageRequestId, pdfHighlighterUtilsRef, containerRef,
-    mode, toolMode, setToolMode, handleModeChange, onViewStateChange,
+    filePath,
+    initialPage,
+    pageRequestId,
+    pdfHighlighterUtilsRef,
+    containerRef,
+    onToggleMarkup: handleToggleMarkup,
+    onViewStateChange,
   });
 
-  const isTextSelectionMode = mode === "edit" && (toolMode === null || toolMode === "highlight");
-  const isSelectMode = isTextSelectionMode;
+  // Text selection is active by default whenever a specialized markup tool is not selected.
+  const isTextSelectionMode = toolMode === null;
 
   const { selectionRects, isSelecting } = usePDFTextSelection({
-    containerRef, isTextSelectionMode, highlights: annotations.highlights,
+    containerRef,
+    isTextSelectionMode,
+    highlights: annotations.highlights,
   });
 
+  const viewStateCallbackRef = useRef(onViewStateChange);
+  viewStateCallbackRef.current = onViewStateChange;
   useEffect(() => {
-    return () => { onViewStateChange?.(navigation.viewStateRef.current); };
+    return () => {
+      viewStateCallbackRef.current?.(navigation.viewStateRef.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { navigation.resetOnUrlChange(); }, [pdfUrl, navigation.resetOnUrlChange]);
+  // Report reading progress changes (page / totalPages) to parent once viewer is ready
+  useEffect(() => {
+    if (navigation.viewerReady && navigation.totalPages > 0 && navigation.currentPage > 0) {
+      onProgressChange?.(navigation.currentPage, navigation.totalPages);
+    }
+  }, [navigation.viewerReady, navigation.currentPage, navigation.totalPages, onProgressChange]);
+
+  // Handle exact highlight/page jump requests from Notebook quote anchors
+  const lastAnchorRequestRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!navigation.viewerReady || !anchorRequest) return;
+    if (lastAnchorRequestRef.current === anchorRequest.requestId) return;
+
+    const { annotationKey, page } = anchorRequest;
+    if (annotationKey) {
+      if (!annotations.annotationsLoaded) return;
+      const targetHighlight = annotations.highlights.find(
+        (h) => h.dbKey === annotationKey || h.id === annotationKey,
+      );
+      if (targetHighlight && pdfHighlighterUtilsRef.current) {
+        try {
+          pdfHighlighterUtilsRef.current.scrollToHighlight(targetHighlight);
+          lastAnchorRequestRef.current = anchorRequest.requestId;
+          return;
+        } catch {
+          // Fall back to page navigation if page view is not initialized yet
+        }
+      }
+    }
+
+    if (page && page > 0) {
+      lastAnchorRequestRef.current = anchorRequest.requestId;
+      navigation.goToPage(page);
+    }
+  }, [anchorRequest, annotations.annotationsLoaded, annotations.highlights, navigation.viewerReady, navigation.goToPage]);
+
+  useEffect(() => {
+    navigation.resetOnUrlChange();
+  }, [pdfUrl, navigation.resetOnUrlChange]);
 
   useEffect(() => {
     if (toolMode !== "drawing") return;
     const handleMouseUp = () => {
       setTimeout(() => {
-        const doneButton = document.querySelector('.DrawingCanvas__doneButton') as HTMLButtonElement;
+        const doneButton = document.querySelector(".DrawingCanvas__doneButton") as HTMLButtonElement;
         if (doneButton) doneButton.click();
       }, 100);
     };
@@ -102,6 +186,50 @@ export function PDFViewer({ filePath, attachmentId, entryKey, attachmentKey, inf
   useEffect(() => {
     if (filePath) setPdfUrl(convertFileSrc(filePath));
   }, [filePath]);
+
+  const handleHighlightSelection = useCallback(
+    async (selection: PdfSelection, color: string, comment?: string) => {
+      const created = await annotations.createHighlightFromSelection(selection, { color, comment });
+      if (!created) toast.error("Could not save the highlight.");
+    },
+    [annotations],
+  );
+
+  const handleQuoteSelectionToNote = useCallback(
+    async (selection: PdfSelection, color: string) => {
+      const text = (selection.content?.text ?? "").trim();
+      const page = selection.position.boundingRect.pageNumber;
+      const created = await annotations.createHighlightFromSelection(selection, { color });
+      if (!created) {
+        toast.error("Could not save the quote highlight.");
+        return;
+      }
+      if (text && onQuoteToNote) {
+        onQuoteToNote({
+          text,
+          page,
+          annotationKey: created.dbKey,
+        });
+      }
+    },
+    [annotations, onQuoteToNote],
+  );
+
+  const handleAnnotationClick = useCallback(
+    (id: string, page: number) => {
+      const target = annotations.highlights.find((h) => h.id === id);
+      if (target && pdfHighlighterUtilsRef.current) {
+        try {
+          pdfHighlighterUtilsRef.current.scrollToHighlight(target);
+          return;
+        } catch {
+          // Fall back to page navigation
+        }
+      }
+      navigation.goToPage(page);
+    },
+    [annotations.highlights, navigation],
+  );
 
   if (!pdfUrl) {
     return (
@@ -114,7 +242,6 @@ export function PDFViewer({ filePath, attachmentId, entryKey, attachmentKey, inf
   return (
     <div
       ref={containerRef}
-      data-viewer-mode={mode}
       data-tool-mode={toolMode ?? "none"}
       data-selecting={isSelecting ? "true" : "false"}
       className="pdf-viewer-container flex h-full flex-col bg-muted/30 overflow-hidden"
@@ -137,12 +264,14 @@ export function PDFViewer({ filePath, attachmentId, entryKey, attachmentKey, inf
         onNextPage={navigation.nextPage}
         toolMode={toolMode}
         onToolModeChange={handleToolModeChange}
-        mode={mode}
-        onModeChange={handleModeChange}
+        markupOpen={markupOpen}
+        onToggleMarkup={handleToggleMarkup}
         drawingColor={annotations.drawingColor}
         onDrawingColorChange={annotations.setDrawingColor}
         shapeColor={annotations.shapeColor}
         onShapeColorChange={annotations.setShapeColor}
+        annotationCount={annotations.highlights.length}
+        onOpenAnnotationsPanel={handleOpenAnnotationsPanel}
         leftPanelOpen={pdfLeftPanelOpen}
         onToggleLeftPanel={togglePdfLeftPanel}
         infoPaneOpen={infoPaneOpen}
@@ -173,7 +302,9 @@ export function PDFViewer({ filePath, attachmentId, entryKey, attachmentKey, inf
                     leftPanelTab={leftPanelTab}
                     setLeftPanelTab={setLeftPanelTab}
                     annotations={annotations.highlights}
-                    onAnnotationClick={(_id, page) => { navigation.goToPage(page); }}
+                    onAnnotationClick={handleAnnotationClick}
+                    onQuoteToNote={onQuoteToNote}
+                    onAskCompanion={onAskCompanion}
                     onDelete={annotations.handleDelete}
                     pdfDocument={pdfDocument}
                     goToPage={navigation.goToPage}
@@ -193,21 +324,30 @@ export function PDFViewer({ filePath, attachmentId, entryKey, attachmentKey, inf
                     theme={{ mode: navigation.darkMode ? "dark" : "light" }}
                     utilsRef={navigation.onUtilsRef}
                     textSelectionColor={
-                      mode === "edit" && toolMode === "highlight"
-                        ? annotations.highlightColor
-                        : isSelectMode ? "hsl(var(--primary) / 0.8)" : undefined
+                      isTextSelectionMode ? "hsl(var(--primary) / 0.25)" : undefined
                     }
-                    onSelection={mode === "edit" && (toolMode === "highlight" || toolMode === "area") ? annotations.handleSelection : undefined}
-                    enableAreaSelection={() => mode === "edit" && toolMode === "area"}
-                    areaSelectionMode={mode === "edit" && toolMode === "area"}
-                    enableFreetextCreation={() => mode === "edit" && toolMode === "freetext"}
+                    selectionTip={
+                      isTextSelectionMode ? (
+                        <SelectionActionPill
+                          activeColor={annotations.highlightColor}
+                          onSelectColor={annotations.setHighlightColor}
+                          onHighlight={handleHighlightSelection}
+                          onQuoteToNote={onQuoteToNote ? handleQuoteSelectionToNote : undefined}
+                          onAskCompanion={onAskCompanion}
+                        />
+                      ) : undefined
+                    }
+                    onSelection={toolMode === "area" ? annotations.handleSelection : undefined}
+                    enableAreaSelection={() => toolMode === "area"}
+                    areaSelectionMode={toolMode === "area"}
+                    enableFreetextCreation={() => toolMode === "freetext"}
                     onFreetextClick={annotations.handleFreetextClick}
-                    enableDrawingMode={mode === "edit" && toolMode === "drawing"}
+                    enableDrawingMode={toolMode === "drawing"}
                     onDrawingComplete={annotations.handleDrawingComplete}
                     onDrawingCancel={() => setToolMode(null)}
                     drawingStrokeColor={annotations.drawingColor}
                     drawingStrokeWidth={3}
-                    enableShapeMode={mode === "edit" && toolMode === "rectangle" ? "rectangle" : null}
+                    enableShapeMode={toolMode === "rectangle" ? "rectangle" : null}
                     onShapeComplete={annotations.handleShapeComplete}
                     onShapeCancel={() => setToolMode(null)}
                     shapeStrokeColor={annotations.shapeColor}
@@ -216,10 +356,13 @@ export function PDFViewer({ filePath, attachmentId, entryKey, attachmentKey, inf
                   >
                     <HighlightRenderer
                       onColorChange={annotations.handleColorChange}
+                      onCommentChange={annotations.handleCommentChange}
+                      onQuoteToNote={onQuoteToNote}
+                      onAskCompanion={onAskCompanion}
                       onDelete={annotations.handleDelete}
                       onEdit={annotations.handleEdit}
-                      isEditable={mode === "edit"}
-                      showTipEnabled={mode === "edit"}
+                      isEditable={true}
+                      showTipEnabled={true}
                       selectionRects={selectionRects}
                     />
                   </PdfHighlighter>

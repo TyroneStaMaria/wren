@@ -1,74 +1,77 @@
+import type { LucideIcon } from 'lucide-react';
 import {
-  IconFileTypePdf,
-  IconNote,
-  IconWorld,
-  IconPaperclip,
-  IconBook2,
-  IconPhoto,
-  IconMovie,
-  IconFileCode,
-  IconFileText,
-  IconFile,
-  IconArticle,
-  IconBook,
-  IconBookmark,
-  IconPresentation,
-  IconSchool,
-  IconReport,
-  IconNews,
-  IconCode,
-  IconDatabase,
-  IconPalette,
-  IconMicrophone2,
-  IconVideo,
-  IconHeadphones,
-  IconBroadcast,
-  IconDeviceTv,
-  IconFileDescription,
-  IconMail,
-  IconWriting,
-  IconCertificate,
-  IconScale,
-  IconReceipt,
-  IconGavel,
-  IconClipboard,
-  IconMessageCircle,
-  IconUsers,
-  IconMap2,
-  IconFiles,
-  IconTrash,
-  IconClock,
-  IconTagOff,
-  IconCopy,
-  IconSearch,
-  IconLibrary,
-  IconHome,
-  IconFolder,
-} from '@tabler/icons-react';
+  Archive,
+  Book,
+  BookOpen,
+  BookText,
+  Bookmark,
+  CheckCircle2,
+  Clipboard,
+  Clock,
+  Code,
+  Copy,
+  Database,
+  File,
+  FileCode,
+  FileText,
+  Files,
+  Film,
+  Folder,
+  Globe,
+  GraduationCap,
+  Headphones,
+  Home,
+  Image,
+  Inbox,
+  Library,
+  Mail,
+  Map,
+  MessageSquare,
+  Mic,
+  Newspaper,
+  NotebookPen,
+  Palette,
+  Paperclip,
+  PenLine,
+  Presentation,
+  Radio,
+  Receipt,
+  Scale,
+  ScrollText,
+  Search,
+  StickyNote,
+  Tag,
+  Trash2,
+  Tv,
+  Users,
+  Video,
+  Award,
+  Gavel,
+} from 'lucide-react';
 
 // ---------------------------------------------------------------------------
 // Attachment type icons (for file sub-rows, info panel, card indicators)
 // ---------------------------------------------------------------------------
 
 type IconEntry = {
-  icon: React.ComponentType<{ className?: string; size?: number; stroke?: number }>;
+  icon: LucideIcon;
   className: string;
 };
 
 const attachmentIconMap: Record<string, IconEntry> = {
-  pdf: { icon: IconFileTypePdf, className: 'text-red-500' },
-  note: { icon: IconNote, className: 'text-amber-500' },
-  weblink: { icon: IconWorld, className: 'text-blue-500' },
-  epub: { icon: IconBook2, className: 'text-emerald-500' },
-  image: { icon: IconPhoto, className: 'text-violet-500' },
-  video: { icon: IconMovie, className: 'text-pink-500' },
-  snapshot: { icon: IconFileCode, className: 'text-cyan-500' },
-  html: { icon: IconFileCode, className: 'text-cyan-500' },
-  document: { icon: IconFileText, className: 'text-muted-foreground' },
+  pdf: { icon: FileText, className: 'text-muted-foreground' },
+  note: { icon: StickyNote, className: 'text-muted-foreground' },
+  weblink: { icon: Globe, className: 'text-muted-foreground' },
+  epub: { icon: BookOpen, className: 'text-muted-foreground' },
+  image: { icon: Image, className: 'text-muted-foreground' },
+  video: { icon: Film, className: 'text-muted-foreground' },
+  snapshot: { icon: FileCode, className: 'text-muted-foreground' },
+  html: { icon: FileCode, className: 'text-muted-foreground' },
+  document: { icon: FileText, className: 'text-muted-foreground' },
 };
 
 const defaultAttachmentIcon: IconEntry = {
-  icon: IconPaperclip,
+  icon: Paperclip,
   className: 'text-muted-foreground',
 };
 
@@ -76,7 +79,7 @@ export function getAttachmentIcon(type: string): IconEntry {
   return attachmentIconMap[type] || defaultAttachmentIcon;
 }
 
-/** Drop-in AttachmentIcon component (replaces duplicated local versions) */
+/** Drop-in AttachmentIcon component */
 export function AttachmentIcon({
   type,
   className = 'h-4 w-4',
@@ -92,70 +95,65 @@ export function AttachmentIcon({
 // Entry type icons (journal article, book, conference paper, legal, etc.)
 // ---------------------------------------------------------------------------
 
-const entryTypeIconMap: Record<
-  string,
-  React.ComponentType<{ className?: string; size?: number; stroke?: number }>
-> = {
+const entryTypeIconMap: Record<string, LucideIcon> = {
   // Academic
-  journalArticle: IconArticle,
-  book: IconBook,
-  bookSection: IconBookmark,
-  conferencePaper: IconPresentation,
-  thesis: IconSchool,
-  report: IconReport,
-  preprint: IconFileText,
+  journalArticle: FileText,
+  book: Book,
+  bookSection: Bookmark,
+  conferencePaper: Presentation,
+  thesis: GraduationCap,
+  report: ScrollText,
+  preprint: FileText,
 
   // Web / Digital
-  webpage: IconWorld,
-  blogPost: IconWorld,
-  forumPost: IconMessageCircle,
+  webpage: Globe,
+  blogPost: Globe,
+  forumPost: MessageSquare,
 
   // Periodicals
-  magazineArticle: IconNews,
-  newspaperArticle: IconNews,
+  magazineArticle: Newspaper,
+  newspaperArticle: Newspaper,
 
   // Technical
-  computerProgram: IconCode,
-  dataset: IconDatabase,
+  computerProgram: Code,
+  dataset: Database,
 
   // Creative / Media
-  artwork: IconPalette,
-  film: IconMovie,
-  podcast: IconMicrophone2,
-  videoRecording: IconVideo,
-  audioRecording: IconHeadphones,
-  radioBroadcast: IconBroadcast,
-  tvBroadcast: IconDeviceTv,
+  artwork: Palette,
+  film: Film,
+  podcast: Mic,
+  videoRecording: Video,
+  audioRecording: Headphones,
+  radioBroadcast: Radio,
+  tvBroadcast: Tv,
 
   // Documents
-  document: IconFileDescription,
-  note: IconNote,
-  letter: IconMail,
-  manuscript: IconWriting,
-  patent: IconCertificate,
+  document: FileText,
+  note: StickyNote,
+  letter: Mail,
+  manuscript: PenLine,
+  patent: Award,
 
   // Legal
-  statute: IconScale,
-  bill: IconReceipt,
-  case: IconGavel,
-  hearing: IconClipboard,
+  statute: Scale,
+  bill: Receipt,
+  case: Gavel,
+  hearing: Clipboard,
 
   // Reference
-  encyclopediaArticle: IconBook,
-  dictionaryEntry: IconBook,
-  interview: IconUsers,
-  presentation: IconPresentation,
-  map: IconMap2,
+  encyclopediaArticle: Book,
+  dictionaryEntry: Book,
+  interview: Users,
+  presentation: Presentation,
+  map: Map,
 };
 
-export function getEntryTypeIcon(
-  itemType: string,
-): React.ComponentType<{ className?: string; size?: number; stroke?: number }> {
-  return entryTypeIconMap[itemType] || IconFile;
+export function getEntryTypeIcon(itemType: string): LucideIcon {
+  return entryTypeIconMap[itemType] || File;
 }
 
 // ---------------------------------------------------------------------------
-// Entry type display names (moved from EntryCardView.tsx)
+// Entry type display names
 // ---------------------------------------------------------------------------
 
 export const entryTypeDisplayNames: Record<string, string> = {
@@ -201,14 +199,20 @@ export const entryTypeDisplayNames: Record<string, string> = {
 // ---------------------------------------------------------------------------
 
 export const sidebarIcons = {
-  allItems: IconFiles,
-  pdfs: IconFileTypePdf,
-  notes: IconNote,
-  trash: IconTrash,
-  recent: IconClock,
-  untagged: IconTagOff,
-  duplicates: IconCopy,
-  search: IconSearch,
+  inbox: Inbox,
+  reading: BookOpen,
+  read: CheckCircle2,
+  archive: Archive,
+  notebooks: NotebookPen,
+  allPapers: Library,
+  allItems: Files,
+  pdfs: FileText,
+  notes: StickyNote,
+  trash: Trash2,
+  recent: Clock,
+  untagged: Tag,
+  duplicates: Copy,
+  search: Search,
 };
 
 // ---------------------------------------------------------------------------
@@ -216,12 +220,12 @@ export const sidebarIcons = {
 // ---------------------------------------------------------------------------
 
 export const tabIconMap = {
-  library: IconLibrary,
-  item: IconFileText,
-  entry: IconArticle,
-  markdown: IconFileText,
-  parsed: IconFileDescription,
-  search: IconSearch,
-  collection: IconFolder,
-  welcome: IconHome,
+  library: Library,
+  item: FileText,
+  entry: BookText,
+  markdown: FileText,
+  parsed: ScrollText,
+  search: Search,
+  collection: Folder,
+  welcome: Home,
 };

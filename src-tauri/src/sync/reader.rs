@@ -6,7 +6,7 @@ use super::entry_json::*;
 /// Upsert an EntryJson into SQLite. Creates or updates the entry and all related data.
 /// This is the reverse of entry_to_json — it materializes the canonical JSON into the local DB.
 pub async fn upsert_entry_from_json(pool: &SqlitePool, entry: &EntryJson) -> Result<i64> {
-    let mut tx = pool.begin().await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
 
     // Resolve item_type_id
     let item_type_id: i64 = sqlx::query_scalar(
@@ -185,6 +185,29 @@ pub async fn upsert_entry_from_json(pool: &SqlitePool, entry: &EntryJson) -> Res
             tracing::debug!("Sync: collection key {} not found locally, skipping for entry {}", coll_key, entry.key);
         }
     }
+
+    if let Some(key) = entry.citekey.as_ref().map(|key| key.v.as_str()).filter(|key| crate::db::citekeys::valid_citekey(key)) {
+        // A different entry may already have this citekey in the local library.
+        sqlx::query(
+            "UPDATE entries SET citekey = ?1 WHERE id = ?2 AND NOT EXISTS (
+                SELECT 1 FROM entries WHERE citekey = ?1 COLLATE NOCASE AND id <> ?2
+             )",
+        )
+        .bind(key)
+        .bind(entry_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    if let Some(status) = entry.reading_status.as_ref().map(|status| status.v.as_str())
+        && matches!(status, "inbox" | "reading" | "read" | "archived")
+    {
+        sqlx::query("UPDATE entries SET reading_status = ? WHERE id = ?")
+            .bind(status)
+            .bind(entry_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    crate::db::citekeys::assign_citekey(&mut tx, entry_id, None).await?;
 
     tx.commit().await?;
 

@@ -18,3 +18,6 @@ pub mod schema;
 pub mod search;
 pub mod settings;
 pub mod tags;
+pub mod citations;
+pub mod identifier;
+pub mod reading;

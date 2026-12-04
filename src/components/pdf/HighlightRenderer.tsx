@@ -11,6 +11,7 @@ import {
 } from "@/components/pdf/pdfjs";
 
 import { HighlightPopup } from "./HighlightPopup";
+import type { PdfPassageActionPayload } from "./SelectionActionPill";
 import {
   type AppHighlight,
   DEFAULT_TEXT_HIGHLIGHT_COLOR,
@@ -19,6 +20,9 @@ import {
 
 export interface HighlightRendererProps {
   onColorChange: (highlightId: string, color: string) => void;
+  onCommentChange?: (highlightId: string, comment: string) => void;
+  onQuoteToNote?: (payload: PdfPassageActionPayload) => void;
+  onAskCompanion?: (payload: PdfPassageActionPayload) => void;
   onDelete: (highlightId: string) => void;
   onEdit: (highlightId: string, edit: Partial<AppHighlight>) => void;
   isEditable: boolean;
@@ -28,10 +32,13 @@ export interface HighlightRendererProps {
 
 export function HighlightRenderer({
   onColorChange,
+  onCommentChange,
+  onQuoteToNote,
+  onAskCompanion,
   onDelete,
   onEdit,
   isEditable,
-  showTipEnabled: _showTipEnabled,
+  showTipEnabled,
   selectionRects: _selectionRects,
 }: HighlightRendererProps) {
   const { highlight, viewportToPdfScaled, screenshot, isScrolledTo, highlightBindings, zoomScale } =
@@ -165,7 +172,10 @@ export function HighlightRenderer({
     );
   }
 
-  const showTip = highlight.type === "text" || highlight.type === "area" || highlight.type === "shape";
+  const showTip = showTipEnabled && (highlight.type === "text" || highlight.type === "area" || highlight.type === "shape");
+  const isTextOrArea = highlight.type === "text" || highlight.type === "area";
+  const passageText = (highlight.selectedText || highlight.content?.text || "").trim();
+  const pageNumber = highlight.position.boundingRect.pageNumber;
 
   const SHAPE_COLORS = [
     { name: "Black", value: "#000000" },
@@ -189,6 +199,8 @@ export function HighlightRenderer({
                 : DEFAULT_TEXT_HIGHLIGHT_COLOR)
         }
         colors={highlight.type === "shape" ? SHAPE_COLORS : undefined}
+        comment={highlight.comment}
+        canComment={isTextOrArea}
         onColorChange={(newColor) => {
           if (highlight.type === "shape") {
             onEdit(highlight.id, { strokeColor: newColor });
@@ -196,6 +208,31 @@ export function HighlightRenderer({
             onColorChange(highlight.id, newColor);
           }
         }}
+        onCommentChange={
+          isTextOrArea && onCommentChange
+            ? (nextComment) => onCommentChange(highlight.id, nextComment)
+            : undefined
+        }
+        onQuoteToNote={
+          highlight.type === "text" && passageText && onQuoteToNote
+            ? () =>
+                onQuoteToNote({
+                  text: passageText,
+                  page: pageNumber,
+                  annotationKey: highlight.dbKey,
+                })
+            : undefined
+        }
+        onAskCompanion={
+          highlight.type === "text" && passageText && onAskCompanion
+            ? () =>
+                onAskCompanion({
+                  text: passageText,
+                  page: pageNumber,
+                  annotationKey: highlight.dbKey,
+                })
+            : undefined
+        }
         onDelete={() => onDelete(highlight.id)}
       />
     ) : null,

@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import { Command } from "cmdk";
 import {
-  Search, File, FileText, StickyNote, Sparkles, Loader2,
+  Search, File, FileText, StickyNote, Compass, Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { EntrySummary, FullSearchResult, RagSearchResult } from "@/services/tauri";
@@ -211,8 +211,8 @@ export function SearchResults({ state, isLoadingMoreResults, onSelect, onOpenTab
               }
               className="flex items-start gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors aria-selected:bg-accent/50 hover:bg-accent/30"
             >
-              <div className="flex items-center justify-center h-8 w-8 rounded-lg mt-0.5 bg-violet-500/10">
-                <Sparkles className="h-4 w-4 text-violet-500" />
+              <div className="flex items-center justify-center h-8 w-8 rounded-lg mt-0.5 bg-muted">
+                <Compass className="h-4 w-4 text-muted-foreground" />
               </div>
               <div className="flex-1 min-w-0">
                 <span className="block text-sm font-medium truncate">{result.entryTitle || result.filename || "Untitled"}</span>

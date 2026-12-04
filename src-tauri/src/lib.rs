@@ -202,6 +202,8 @@ pub fn run() {
             commands::entries::get_entry,
             commands::entries::create_entry,
             commands::entries::update_entry,
+            commands::reading::record_reading_position,
+            commands::reading::get_or_create_reading_note,
             commands::entries::delete_entry,
             commands::entries::get_entry_attachments,
             commands::entries::get_entries_attachments,
@@ -274,6 +276,7 @@ pub fn run() {
             commands::settings::disable_sync,
             // Import
             commands::import::import_pdf,
+            commands::identifier::import_by_identifier,
             commands::import::import_pdfs,
             commands::import::import_folder,
             commands::import::import_bibtex,
@@ -291,6 +294,7 @@ pub fn run() {
             commands::annotations::import_annotations_from_pdf,
             // Export
             commands::export::export_to_csl_json,
+            commands::citations::format_citation,
             commands::export::export_to_bibtex,
             commands::export::export_all_to_csl_json,
             commands::export::export_all_to_bibtex,
@@ -355,6 +359,7 @@ pub fn run() {
             commands::llm::update_parsed_content,
             commands::llm::delete_parsed_content,
             commands::llm::list_llm_models,
+            commands::llm::ask_paper_companion,
             commands::llm::validate_llm_config,
             // AI Metadata
             commands::metadata_ai::extract_metadata_with_ai,

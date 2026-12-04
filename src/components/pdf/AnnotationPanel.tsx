@@ -11,6 +11,8 @@ import {
   FileJson,
   FileText,
   Trash2,
+  Quote,
+  MessageCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -53,11 +55,14 @@ interface AnnotationHighlight {
   };
   highlightColor?: string;
   selectedText?: string;
+  comment?: string;
 }
 
 interface AnnotationPanelProps {
   annotations: AnnotationHighlight[];
   onAnnotationClick?: (annotationId: string, pageNumber: number) => void;
+  onQuoteToNote?: (payload: { text: string; page: number; annotationKey?: string }) => void;
+  onAskCompanion?: (payload: { text: string; page: number; annotationKey?: string }) => void;
   onDelete?: (annotationId: string) => void;
   pdfTitle?: string;
   entryKey?: string;
@@ -98,7 +103,16 @@ function getAnnotationLabel(type?: string) {
   }
 }
 
-export function AnnotationPanel({ annotations, onAnnotationClick, onDelete, pdfTitle, entryKey, attachmentKey }: AnnotationPanelProps) {
+export function AnnotationPanel({
+  annotations,
+  onAnnotationClick,
+  onQuoteToNote,
+  onAskCompanion,
+  onDelete,
+  pdfTitle,
+  entryKey,
+  attachmentKey,
+}: AnnotationPanelProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -109,7 +123,8 @@ export function AnnotationPanel({ annotations, onAnnotationClick, onDelete, pdfT
     const query = searchQuery.toLowerCase();
     return annotations.filter((ann) => {
       const text = ann.selectedText || ann.content?.text || "";
-      return text.toLowerCase().includes(query);
+      const comment = ann.comment || "";
+      return text.toLowerCase().includes(query) || comment.toLowerCase().includes(query);
     });
   }, [annotations, searchQuery]);
 
@@ -224,10 +239,10 @@ export function AnnotationPanel({ annotations, onAnnotationClick, onDelete, pdfT
           <Highlighter className="w-7 h-7 text-muted-foreground" />
         </div>
         <p className="text-sm font-medium text-foreground mb-1">
-          No annotations yet
+          No highlights yet
         </p>
         <p className="text-[13px] text-muted-foreground text-center">
-          Use the toolbar to add highlights and notes
+          Select text in the PDF to add a highlight or comment.
         </p>
       </div>
     );
@@ -328,6 +343,11 @@ export function AnnotationPanel({ annotations, onAnnotationClick, onDelete, pdfT
                                   {preview}
                                 </p>
                               )}
+                              {annotation.comment && (
+                                <p className="mt-0.5 text-[11px] text-muted-foreground line-clamp-2 leading-snug border-l-2 border-border pl-1.5">
+                                  {annotation.comment}
+                                </p>
+                              )}
                               {!preview && annotation.type === "area" && (
                                 <p className="text-[10px] text-muted-foreground italic">
                                   Area selection
@@ -361,6 +381,34 @@ export function AnnotationPanel({ annotations, onAnnotationClick, onDelete, pdfT
                         </div>
                       </ContextMenuTrigger>
                       <ContextMenuContent>
+                        {text && onQuoteToNote && (
+                          <ContextMenuItem
+                            onClick={() =>
+                              onQuoteToNote({
+                                text,
+                                page: annotation.position.boundingRect.pageNumber,
+                                annotationKey: annotation.dbKey,
+                              })
+                            }
+                          >
+                            <Quote className="h-4 w-4 mr-2" />
+                            Quote to note
+                          </ContextMenuItem>
+                        )}
+                        {text && onAskCompanion && (
+                          <ContextMenuItem
+                            onClick={() =>
+                              onAskCompanion({
+                                text,
+                                page: annotation.position.boundingRect.pageNumber,
+                                annotationKey: annotation.dbKey,
+                              })
+                            }
+                          >
+                            <MessageCircle className="h-4 w-4 mr-2" />
+                            Ask Companion
+                          </ContextMenuItem>
+                        )}
                         {entryKey && attachmentKey && annotation.dbKey && (
                           <ContextMenuItem
                             onClick={async () => {
