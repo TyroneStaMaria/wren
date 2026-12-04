@@ -208,15 +208,16 @@ Turning your library into a knowledge layer you can actually reason over:
 - **macOS** (Apple Silicon or Intel)
 - **Rust** 1.96+ (`rustup`)
 - **Node.js** 20+ ([nvm](https://github.com/nvm-sh/nvm) recommended)
+- **pnpm** 10+ (`corepack enable` or `npm install -g pnpm`)
 - **Xcode Command Line Tools** (`xcode-select --install`)
 
 ## Development
 
 ```bash
-npm install            # install JS dependencies
-npm run tauri:dev      # run with hot-reload
-npx tsc --noEmit       # type-check the frontend
-npm run tauri:build    # build a release bundle (.app / .dmg)
+pnpm install              # install JS dependencies
+pnpm tauri:dev            # run with hot-reload
+pnpm exec tsc --noEmit    # type-check the frontend
+pnpm tauri:build          # build a release bundle (.app / .dmg)
 ```
 
 For a signed, notarized macOS release, use `./scripts/build-macos.sh` after

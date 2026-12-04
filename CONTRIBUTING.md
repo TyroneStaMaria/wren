@@ -58,14 +58,14 @@ Security vulnerabilities must **not** be filed as public issues — see
 
 ## Development setup
 
-Requirements: macOS, **Rust 1.96+** (`rustup`), **Node.js 20+**, and Xcode Command
+Requirements: macOS, **Rust 1.96+** (`rustup`), **Node.js 20+**, **pnpm 10+**, and Xcode Command
 Line Tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/thewrenapp/wren.git
 cd wren
-npm install
-npm run tauri:dev      # run the app with hot-reload
+pnpm install
+pnpm tauri:dev      # run the app with hot-reload
 ```
 
 Project layout:
@@ -80,7 +80,7 @@ Before opening a PR, your change must pass these — they are required:
 
 ```bash
 # Frontend type-check (zero errors)
-npx tsc --noEmit
+pnpm exec tsc --noEmit
 
 # Rust lint (ZERO warnings — warnings are treated as failures)
 cd src-tauri && cargo clippy --all-targets

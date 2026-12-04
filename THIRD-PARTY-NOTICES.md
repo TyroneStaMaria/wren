@@ -12,7 +12,7 @@ manifest of every transitive dependency you can run:
 # Rust crates
 cargo install cargo-about && cargo about generate about.hbs > rust-licenses.html
 # npm packages
-npx license-checker --production --summary
+pnpm dlx license-checker --production --summary
 ```
 
 ---

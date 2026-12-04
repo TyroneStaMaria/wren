@@ -24,7 +24,7 @@ if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
 fi
 
 echo "▶︎  Building app…"
-npm run tauri build "$@"
+pnpm tauri build "$@"
 
 # Tauri is configured to bundle only the .app — its create-dmg AppleScript breaks
 # on recent macOS ("statusbar visible … -10006"). Find the freshly built app;
