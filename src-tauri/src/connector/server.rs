@@ -1,23 +1,22 @@
-use axum::extract::DefaultBodyLimit;
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
 use std::sync::Arc;
-use tower_http::cors::{Any, CorsLayer};
+use tokio::net::TcpListener;
 
 use super::api_handlers;
+use super::capture;
 use super::handlers;
 use super::ConnectorState;
 
 pub async fn start_server(
     state: Arc<ConnectorState>,
-    port: u16,
+    listener: TcpListener,
     mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
 ) -> anyhow::Result<()> {
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
-
     let app = Router::new()
         .route("/connector/ping", get(handlers::ping).post(handlers::ping))
         .route("/connector/saveItems", post(handlers::save_items))
@@ -41,13 +40,36 @@ pub async fn start_server(
         .route("/api/collections", get(api_handlers::list_collections))
         .route("/api/collections/{id}/items", get(api_handlers::list_collection_items))
         .route("/api/tags/{name}/items", get(api_handlers::list_tag_items))
+        .route(
+            "/api/v1/captures",
+            post(capture::save).layer(DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route("/api/v1/captures/pdf", post(capture::save_pdf))
+        .route(
+            "/api/v1/captures/pdf-file",
+            post(capture::save_pdf_file).layer(DefaultBodyLimit::max(64 * 1024)),
+        )
+        .route(
+            "/api/v1/parse-pdf",
+            post(capture::parse_pdf).layer(DefaultBodyLimit::max(100 * 1024 * 1024)),
+        )
+        .route(
+            "/api/v1/parse-pdf-file",
+            post(capture::parse_pdf_file).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/api/v1/resolve-metadata",
+            post(capture::resolve_metadata).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
+            "/api/v1/resolve-doi",
+            post(capture::resolve_doi).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
         .layer(DefaultBodyLimit::max(500 * 1024 * 1024)) // 500MB max upload
-        .layer(cors)
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         .with_state(state);
 
-    let addr = format!("127.0.0.1:{}", port);
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
-    tracing::info!("Connector server listening on {}", addr);
+    tracing::info!("Connector server listening on {}", listener.local_addr()?);
 
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
@@ -61,4 +83,27 @@ pub async fn start_server(
 
     tracing::info!("Connector server shut down");
     Ok(())
+}
+
+async fn require_token(
+    State(state): State<Arc<ConnectorState>>,
+    request: Request,
+    next: Next,
+) -> Result<Response, StatusCode> {
+    let expected = state.token.as_bytes();
+    let supplied = request
+        .headers()
+        .get("x-wren-token")
+        .ok_or(StatusCode::UNAUTHORIZED)?
+        .as_bytes();
+    if expected.len() != supplied.len()
+        || expected
+            .iter()
+            .zip(supplied)
+            .fold(0, |difference, (left, right)| difference | (left ^ right))
+            != 0
+    {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    Ok(next.run(request).await)
 }

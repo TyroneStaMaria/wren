@@ -1,4 +1,5 @@
 pub mod api_handlers;
+pub mod capture;
 pub mod handlers;
 pub mod models;
 pub mod server;
@@ -20,6 +21,7 @@ pub struct ConnectorState {
     pub search_index: Arc<SearchIndex>,
     pub job_queue: Arc<JobQueue>,
     pub app_handle: tauri::AppHandle,
+    pub token: Arc<str>,
     /// Maps sessionID → list of entry IDs saved in that session
     pub sessions: Mutex<HashMap<String, Vec<i64>>>,
 }
@@ -29,6 +31,7 @@ pub struct ConnectorServer {
     shutdown_tx: watch::Sender<bool>,
     handle: JoinHandle<()>,
     pub port: u16,
+    pub token: Arc<str>,
 }
 
 impl ConnectorServer {
@@ -41,6 +44,9 @@ impl ConnectorServer {
         job_queue: Arc<JobQueue>,
         app_handle: tauri::AppHandle,
     ) -> anyhow::Result<Self> {
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+        let port = listener.local_addr()?.port();
+        let token = load_or_create_token(&db).await?;
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
         let state = Arc::new(ConnectorState {
@@ -49,11 +55,12 @@ impl ConnectorServer {
             search_index,
             job_queue,
             app_handle,
+            token: Arc::clone(&token),
             sessions: Mutex::new(HashMap::new()),
         });
 
         let handle = tokio::spawn(async move {
-            if let Err(e) = server::start_server(state, port, shutdown_rx).await {
+            if let Err(e) = server::start_server(state, listener, shutdown_rx).await {
                 tracing::error!("Connector server error: {}", e);
             }
         });
@@ -62,6 +69,7 @@ impl ConnectorServer {
             shutdown_tx,
             handle,
             port,
+            token,
         })
     }
 
@@ -71,4 +79,22 @@ impl ConnectorServer {
         let _ = self.handle.await;
         tracing::info!("Connector server stopped");
     }
+}
+
+async fn load_or_create_token(db: &SqlitePool) -> Result<Arc<str>, sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO settings (key, value, value_type)
+         VALUES ('connector_token', ?, 'string')
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value
+         WHERE trim(settings.value) = ''",
+    )
+    .bind(uuid::Uuid::new_v4().simple().to_string())
+    .execute(db)
+    .await?;
+
+    let token: String =
+        sqlx::query_scalar("SELECT value FROM settings WHERE key = 'connector_token'")
+            .fetch_one(db)
+            .await?;
+    Ok(Arc::from(token))
 }

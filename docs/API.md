@@ -6,15 +6,42 @@ Wren exposes a local REST API through its Connector Server for integration with 
 
 1. Open Wren **Settings > Connector**
 2. Enable the Connector Server
-3. Note the **Port** (default: `1289`) and **Auth Token**
+3. Note the **Port** (default `1289`).
+4. Click **Copy connector token**.
 
 ## Authentication
 
-All API requests require the `X-Wren-Token` header:
+Send the token in the `X-Wren-Token` header with each API request. Wren listens on `127.0.0.1`.
 
 ```bash
 curl -H "X-Wren-Token: YOUR_TOKEN" http://127.0.0.1:1289/api/...
 ```
+
+## Browser captures
+
+### Save PDF with automatic metadata parsing
+
+Use `POST /api/v1/captures/pdf` with `Content-Type: application/pdf` and raw PDF bytes in the request body (up to 500 MB). Wren automatically extracts embedded PDF Info/XMP metadata and first-page text, detects DOI and arXiv identifiers, resolves bibliographic metadata (Crossref/doi.org, arXiv, OpenAlex), saves the PDF into the library, deduplicates by SHA-256 hash/DOI/URL, and queues full-text extraction.
+
+Optionally pass ASCII-escaped JSON metadata in the `X-Wren-Capture` header (`title`, `titleEdited`, `url`, `pdfUrl`, `filename`, `collectionId`, `authors`, `date`, `doi`, `arxivId`, `abstract`, `publicationTitle`, `volume`, `issue`, `pages`).
+
+Wren returns `key`, `title`, `alreadySaved`, `pdfAttached`, `pdfAlreadySaved`, `attachmentKey`, and `pageCount`.
+
+You can also import a locally downloaded PDF (validated inside your home directory with `%PDF-` header) via `POST /api/v1/captures/pdf-file` with JSON `{"filePath": "/path/to/paper.pdf", ...}` (and preview its parsed metadata via `POST /api/v1/parse-pdf-file`).
+
+### Parse PDF metadata without saving
+
+Send raw PDF bytes (`Content-Type: application/pdf`, up to 100 MB) to `POST /api/v1/parse-pdf` (with optional `X-Wren-Source-Url` header) to inspect parsed title, authors, date, DOI, arXiv ID, abstract, venue, and `pageCount`.
+
+### Resolve metadata by DOI, arXiv ID, or URL
+
+Send `{"doi":"…", "arxivId":"…", "url":"…"}` to `POST /api/v1/resolve-metadata` to resolve citation metadata and open-access `pdfUrl` from DOI registries, OpenAlex, and arXiv. (`POST /api/v1/resolve-doi` with `{"doi":"…"}` remains available for compatibility.)
+
+### Save web reference (link only)
+
+Use `POST /api/v1/captures` to save a reference without a PDF. Send JSON with `kind` (`paper` or `webpage`), `title`, and an HTTP or HTTPS `url`. Optional fields are `authors` (an array of names), `date`, `doi`, `arxivId`, `abstract`, `publicationTitle`, `volume`, `issue`, `pages`, and `collectionId`. Get collection IDs from `GET /api/collections`.
+
+Wren returns `key`, `title`, `alreadySaved`, and `pdfAttached`. A new reference returns `201 Created`. An existing reference with the same DOI or URL returns `200 OK`. If you select a collection, Wren adds the reference to it in both cases.
 
 ## URL Scheme (Deep Links)
 

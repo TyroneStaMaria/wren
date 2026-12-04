@@ -927,25 +927,25 @@ pub struct CslJsonImportResult {
 
 /// CSL JSON item structure (partial)
 #[derive(Debug, Clone, Deserialize)]
-struct CslJsonItem {
+pub(crate) struct CslJsonItem {
     #[serde(rename = "type")]
     item_type: Option<String>,
-    title: Option<String>,
-    author: Option<Vec<CslJsonName>>,
+    pub(crate) title: Option<String>,
+    pub(crate) author: Option<Vec<CslJsonName>>,
     editor: Option<Vec<CslJsonName>>,
-    issued: Option<CslJsonDate>,
+    pub(crate) issued: Option<CslJsonDate>,
     #[serde(rename = "DOI")]
     doi: Option<String>,
     #[serde(rename = "URL")]
     url: Option<String>,
     #[serde(rename = "container-title")]
-    container_title: Option<String>,
+    pub(crate) container_title: Option<String>,
     publisher: Option<String>,
-    volume: Option<StringOrNumber>,
-    issue: Option<StringOrNumber>,
-    page: Option<String>,
+    pub(crate) volume: Option<StringOrNumber>,
+    pub(crate) issue: Option<StringOrNumber>,
+    pub(crate) page: Option<String>,
     #[serde(rename = "abstract")]
-    abstract_text: Option<String>,
+    pub(crate) abstract_text: Option<String>,
     #[serde(rename = "ISBN")]
     isbn: Option<String>,
     #[serde(rename = "ISSN")]
@@ -953,22 +953,36 @@ struct CslJsonItem {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct CslJsonName {
-    family: Option<String>,
-    given: Option<String>,
-    literal: Option<String>,
+pub(crate) struct CslJsonName {
+    pub(crate) family: Option<String>,
+    pub(crate) given: Option<String>,
+    pub(crate) literal: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct CslJsonDate {
+pub(crate) struct CslJsonDate {
     #[serde(rename = "date-parts")]
     date_parts: Option<Vec<Vec<i32>>>,
     raw: Option<String>,
 }
 
+impl CslJsonDate {
+    pub(crate) fn display_value(&self) -> Option<String> {
+        match self.date_parts.as_deref().and_then(|parts| parts.first()) {
+            Some(parts) => match parts.as_slice() {
+                [year, month, day, ..] => Some(format!("{year}-{month:02}-{day:02}")),
+                [year, month] => Some(format!("{year}-{month:02}")),
+                [year] => Some(year.to_string()),
+                [] => self.raw.clone(),
+            },
+            None => self.raw.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
-enum StringOrNumber {
+pub(crate) enum StringOrNumber {
     String(String),
     Number(i64),
 }
@@ -1102,17 +1116,7 @@ pub async fn import_csl_json(
         let entry_key = Uuid::new_v4().to_string();
 
         // Extract date from issued
-        let date = item.issued.as_ref().and_then(|d| {
-            if let Some(parts) = &d.date_parts
-                && let Some(first) = parts.first() {
-                    return Some(match first.len() {
-                        1 => first[0].to_string(),
-                        2 => format!("{}-{:02}", first[0], first[1]),
-                        _ => format!("{}-{:02}-{:02}", first[0], first.get(1).unwrap_or(&1), first.get(2).unwrap_or(&1)),
-                    });
-                }
-            d.raw.clone()
-        });
+        let date = item.issued.as_ref().and_then(CslJsonDate::display_value);
 
         // Insert entry
         let entry_result = match sqlx::query(

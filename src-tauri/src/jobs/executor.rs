@@ -619,6 +619,26 @@ async fn execute_ocr_extract(
                     .ok()
                     .flatten();
 
+                    let creator_count: i64 = sqlx::query_scalar(
+                        "SELECT COUNT(*) FROM entry_creators WHERE entry_id = ?",
+                    )
+                    .bind(info.entry_id)
+                    .fetch_one(db)
+                    .await
+                    .unwrap_or(0);
+
+                    let has_doi: bool = sqlx::query_scalar(
+                        "SELECT EXISTS(
+                            SELECT 1 FROM entry_fields ef
+                            JOIN fields f ON f.id = ef.field_id
+                            WHERE ef.entry_id = ? AND f.name = 'DOI' AND trim(ef.value) != ''
+                        )",
+                    )
+                    .bind(info.entry_id)
+                    .fetch_one(db)
+                    .await
+                    .unwrap_or(false);
+
                     let needs_metadata = current_title
                         .as_ref()
                         .map(|t| {
@@ -628,7 +648,8 @@ async fn execute_ocr_extract(
                                 || t.ends_with(".pdf")
                                 || t.starts_with("Untitled")
                         })
-                        .unwrap_or(true);
+                        .unwrap_or(true)
+                        || (creator_count == 0 && !has_doi);
 
                     if needs_metadata {
                         let meta_job_id = uuid::Uuid::new_v4().to_string();

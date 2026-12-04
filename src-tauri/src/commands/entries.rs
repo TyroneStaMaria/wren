@@ -1678,25 +1678,37 @@ pub async fn create_entry(
     state: State<'_, AppState>,
     input: CreateEntryInput,
 ) -> Result<Entry, String> {
-    let key = Uuid::new_v4().to_string();
-
-    // Start transaction for atomic operation
     let mut tx = state.db.begin().await.map_err(|e| e.to_string())?;
+    let (entry_id, _) = insert_new_entry(&mut tx, &input).await?;
+    tx.commit().await.map_err(|e| e.to_string())?;
+
+    {
+        let library_path = state.library_path.read().await;
+        refresh_new_entry(&state.db, &library_path, entry_id).await;
+    }
+    get_entry(state, entry_id, None).await
+}
+
+pub(crate) async fn insert_new_entry(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    input: &CreateEntryInput,
+) -> Result<(i64, String), String> {
+    let key = Uuid::new_v4().to_string();
 
     // Get item type ID
     let item_type_id: i64 = sqlx::query_scalar("SELECT id FROM item_types WHERE name = ?")
         .bind(&input.item_type)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("Invalid item type: {}", input.item_type))?;
 
     // Insert core entry
-    let result = sqlx::query(
+    let entry_id = sqlx::query_scalar::<_, i64>(
         r#"
         INSERT INTO entries (key, item_type_id, title, date, url)
         VALUES (?, ?, ?, ?, ?)
-        RETURNING id, date_added, date_modified
+        RETURNING id
         "#,
     )
     .bind(&key)
@@ -1704,38 +1716,32 @@ pub async fn create_entry(
     .bind(&input.title)
     .bind(&input.date)
     .bind(&input.url)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await
     .map_err(|e| format!("Failed to create entry: {}", e))?;
 
-    let entry_id: i64 = result.get("id");
-
     // Insert dynamic fields
     if let Some(ref fields) = input.fields {
-        insert_entry_fields_tx(&mut tx, entry_id, fields).await?;
+        insert_entry_fields_tx(tx, entry_id, fields).await?;
     }
 
     // Insert creators
     if let Some(ref creators) = input.creators {
-        insert_entry_creators_tx(&mut tx, entry_id, creators).await?;
+        insert_entry_creators_tx(tx, entry_id, creators).await?;
     }
 
-    // Commit transaction
-    tx.commit().await.map_err(|e| e.to_string())?;
+    Ok((entry_id, key))
+}
 
-    if let Err(e) = refresh_entry_creators_sort(&state.db, entry_id).await {
+pub(crate) async fn refresh_new_entry(db: &SqlitePool, library_path: &std::path::Path, entry_id: i64) {
+    if let Err(e) = refresh_entry_creators_sort(db, entry_id).await {
         tracing::warn!("Failed to refresh creators_sort for entry {}: {}", entry_id, e);
     }
-    if let Err(e) = refresh_entry_fts(&state.db, entry_id).await {
+    if let Err(e) = refresh_entry_fts(db, entry_id).await {
         tracing::warn!("Failed to refresh entries_fts for entry {}: {}", entry_id, e);
     }
 
-    {
-        let lib = state.library_path.read().await;
-        sync_entry_json(&state.db, &lib, entry_id).await;
-    }
-
-    get_entry(state, entry_id, None).await
+    sync_entry_json(db, library_path, entry_id).await;
 }
 
 // =====================================================

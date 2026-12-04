@@ -20,7 +20,7 @@ fn compat_header_value() -> axum::http::HeaderValue {
     axum::http::HeaderValue::from_static(COMPAT_VERSION)
 }
 
-/// GET /connector/ping — health check, no auth required.
+/// GET /connector/ping — health check for the legacy protocol.
 /// Returns X-Zotero-Version header and prefs for connector framework compatibility.
 pub async fn ping() -> impl IntoResponse {
     let mut headers = HeaderMap::new();

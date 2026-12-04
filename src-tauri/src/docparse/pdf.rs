@@ -76,3 +76,31 @@ pub fn render_pdf_pages(data: &[u8]) -> Result<Vec<RgbImage>> {
 
     Ok(images)
 }
+
+/// Extract plain text from up to `max_pages` leading pages of a PDF using pdfium.
+///
+/// Must be called from a blocking thread because `Pdfium` is not `Send`.
+pub fn extract_pdf_text_preview(data: &[u8], max_pages: usize) -> Result<String> {
+    if max_pages == 0 {
+        return Ok(String::new());
+    }
+    let pdfium = Pdfium::new(locate_pdfium()?);
+    let document = pdfium
+        .load_pdf_from_byte_slice(data, None)
+        .context("Failed to load PDF document for text preview")?;
+
+    let mut out = String::new();
+    for page in document.pages().iter().take(max_pages) {
+        if let Ok(text) = page.text() {
+            let page_text = text.all();
+            if !page_text.trim().is_empty() {
+                if !out.is_empty() {
+                    out.push_str("\n\n");
+                }
+                out.push_str(&page_text);
+            }
+        }
+    }
+
+    Ok(out)
+}

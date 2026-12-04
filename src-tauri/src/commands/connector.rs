@@ -22,6 +22,15 @@ pub async fn get_connector_status(
 }
 
 #[tauri::command]
+pub async fn get_connector_token(state: State<'_, AppState>) -> Result<String, String> {
+    let server = state.connector_server.read().await;
+    server
+        .as_ref()
+        .map(|running| running.token.to_string())
+        .ok_or_else(|| "Enable the Connector Server first.".into())
+}
+
+#[tauri::command]
 pub async fn start_connector_server(
     state: State<'_, AppState>,
     app_handle: tauri::AppHandle,

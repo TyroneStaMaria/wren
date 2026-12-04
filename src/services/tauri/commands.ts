@@ -619,6 +619,10 @@ export async function getConnectorStatus(): Promise<ConnectorStatus> {
   return invoke('get_connector_status');
 }
 
+export async function getConnectorToken(): Promise<string> {
+  return invoke('get_connector_token');
+}
+
 export async function startConnectorServer(): Promise<void> {
   return invoke('start_connector_server');
 }

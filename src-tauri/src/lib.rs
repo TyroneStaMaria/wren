@@ -366,6 +366,7 @@ pub fn run() {
             commands::rag::rag_rebuild,
             // Connector
             commands::connector::get_connector_status,
+            commands::connector::get_connector_token,
             commands::connector::start_connector_server,
             commands::connector::stop_connector_server,
         ])

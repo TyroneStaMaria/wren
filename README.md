@@ -10,11 +10,18 @@ and annotations on your computer.
 - Node.js 20 or later
 - pnpm 10 or later
 - Xcode Command Line Tools
+- Protocol Buffers compiler (`protoc`)
 
 Install the Xcode Command Line Tools:
 
 ```bash
 xcode-select --install
+```
+
+Install the Protocol Buffers compiler with Homebrew:
+
+```bash
+brew install protobuf
 ```
 
 ## Local setup
@@ -62,6 +69,10 @@ pnpm tauri:build
 ## Local API
 
 See [docs/API.md](docs/API.md) for API setup, authentication, and commands.
+
+## Chrome extension
+
+Use the [Wren Connector setup guide](extension/README.md) to load the extension and save references from Chrome.
 
 ## Notices
 
